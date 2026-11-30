@@ -1,6 +1,8 @@
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminDashboardPage() {
   await requireRole(["ADMIN"]);
 
@@ -11,7 +13,7 @@ export default async function AdminDashboardPage() {
 
   try {
     const [roomsCount, bookingsCount, allBookings] = await Promise.all([
-      prisma.room.count(),
+      prisma.room.count({ where: { isArchived: false } }),
       prisma.booking.count(),
       prisma.booking.findMany({ select: { status: true } }),
     ]);

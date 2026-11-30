@@ -32,7 +32,8 @@ export function isTimeOverlap(
   startA: Date | string,
   endA: Date | string,
   startB: Date | string,
-  endB: Date | string
+  endB: Date | string,
+  bufferMinutes = 0
 ): boolean {
   const aStart = toMs(startA);
   const aEnd = toMs(endA);
@@ -43,17 +44,20 @@ export function isTimeOverlap(
     return false;
   }
 
-  return aStart < bEnd && aEnd > bStart;
+  const padMs = Math.max(0, bufferMinutes) * 60 * 1000;
+  return aStart < bEnd + padMs && aEnd > bStart - padMs;
 }
 
 export function getRoomSlotStatus(
   bookings: BookingLike[],
   slotStart: Date | string,
-  slotEnd: Date | string
+  slotEnd: Date | string,
+  bufferMinutes = 15
 ): RoomSlotStatusResult {
   const overlapping = bookings.filter((b) => {
     if (b.status !== "PENDING" && b.status !== "APPROVED") return false;
-    return isTimeOverlap(slotStart, slotEnd, b.startTime, b.endTime);
+    const effectiveBuffer = b.status === "APPROVED" ? bufferMinutes : 0;
+    return isTimeOverlap(slotStart, slotEnd, b.startTime, b.endTime, effectiveBuffer);
   });
 
   const approvedCount = overlapping.filter((b) => b.status === "APPROVED").length;
@@ -114,7 +118,8 @@ export function computeQueueDetails(
         targetBooking.startTime,
         targetBooking.endTime,
         b.startTime,
-        b.endTime
+        b.endTime,
+        0
       );
     })
     .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt) || String(a.id).localeCompare(String(b.id)));

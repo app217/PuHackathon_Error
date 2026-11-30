@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { createRoomAction, updateRoomAction, deleteRoomAction } from "@/actions/room.actions";
-import { Plus, Pencil, Trash2, X } from "lucide-react";
+import { Plus, Pencil, Trash2, X, CalendarClock } from "lucide-react";
 
 const FEATURE_OPTIONS = [
   "AC",
@@ -16,7 +16,33 @@ const FEATURE_OPTIONS = [
   "Whiteboard",
 ];
 
-export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
+const WEEKDAYS = [
+  { label: "Sun", value: 0, defaultStart: "15:00", defaultEnd: "17:00" },
+  { label: "Mon", value: 1, defaultStart: "10:00", defaultEnd: "11:00" },
+  { label: "Tue", value: 2, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Wed", value: 3, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Thu", value: 4, defaultStart: "11:00", defaultEnd: "12:30" },
+  { label: "Fri", value: 5, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Sat", value: 6, defaultStart: "09:00", defaultEnd: "10:30" },
+];
+
+interface FacultyOption {
+  id: string;
+  name: string;
+  email?: string;
+}
+
+export function AdminRoomsClient({
+  rooms,
+  facultyList = [],
+  savedSemesters = ["Fall 2026", "Spring 2027"],
+}: {
+  rooms: any[];
+  facultyList?: FacultyOption[];
+  savedSemesters?: string[];
+}) {
+  const [semesterOptions, setSemesterOptions] = useState<string[]>(savedSemesters);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<any | null>(null);
 
@@ -26,6 +52,32 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
   const [capacity, setCapacity] = useState(40);
   const [description, setDescription] = useState("");
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>(["AC", "Whiteboard"]);
+
+  // Fixed Recurring Class Slot state with per-weekday time slots
+  const [fixedEnabled, setFixedEnabled] = useState(false);
+  const [fixedDays, setFixedDays] = useState<number[]>([0, 1]);
+  const [dayTimeMap, setDayTimeMap] = useState<Record<number, { startTime: string; endTime: string }>>({
+    0: { startTime: "15:00", endTime: "17:00" },
+    1: { startTime: "10:00", endTime: "11:00" },
+    2: { startTime: "09:00", endTime: "10:30" },
+    3: { startTime: "09:00", endTime: "10:30" },
+    4: { startTime: "11:00", endTime: "12:30" },
+    5: { startTime: "09:00", endTime: "10:30" },
+    6: { startTime: "09:00", endTime: "10:30" },
+  });
+
+  const [fixedStartDate, setFixedStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  });
+  const [fixedWeeks, setFixedWeeks] = useState(12);
+  const [fixedLabel, setFixedLabel] = useState("");
+  const [semesterName, setSemesterName] = useState(savedSemesters[0] || "Fall 2026");
+  const [sectionNo, setSectionNo] = useState("");
+  const [selectedFacultyId, setSelectedFacultyId] = useState(facultyList[0]?.id || "");
+  const [customFacultyName, setCustomFacultyName] = useState("");
+
   const [saving, setSaving] = useState(false);
 
   function openCreate() {
@@ -36,6 +88,14 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
     setCapacity(40);
     setDescription("");
     setSelectedFeatures(["AC", "Whiteboard"]);
+    setFixedEnabled(false);
+    setFixedDays([0, 1]);
+    setFixedWeeks(12);
+    setFixedLabel("");
+    setSemesterName(semesterOptions[0] || "Fall 2026");
+    setSectionNo("");
+    setSelectedFacultyId(facultyList[0]?.id || "");
+    setCustomFacultyName("");
     setModalOpen(true);
   }
 
@@ -47,6 +107,7 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
     setCapacity(r.capacity);
     setDescription(r.description || "");
     setSelectedFeatures(r.features.map((f: any) => f.name));
+    setFixedEnabled(false);
     setModalOpen(true);
   }
 
@@ -56,19 +117,70 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
     );
   }
 
+  function toggleFixedDay(dayVal: number) {
+    setFixedDays((prev) =>
+      prev.includes(dayVal) ? prev.filter((d) => d !== dayVal) : [...prev, dayVal]
+    );
+  }
+
+  function updateDayTime(dayVal: number, field: "startTime" | "endTime", val: string) {
+    setDayTimeMap((prev) => ({
+      ...prev,
+      [dayVal]: {
+        startTime: prev[dayVal]?.startTime || "09:00",
+        endTime: prev[dayVal]?.endTime || "10:30",
+        [field]: val,
+      },
+    }));
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const payload = {
+
+    const trimmedSemester = semesterName.trim();
+    if (trimmedSemester && !semesterOptions.includes(trimmedSemester)) {
+      setSemesterOptions((prev) => [trimmedSemester, ...prev]);
+    }
+
+    const matchedFaculty = facultyList.find((f) => f.id === selectedFacultyId);
+    const finalFacultyName =
+      customFacultyName.trim() || matchedFaculty?.name || "";
+
+    const daySchedules = fixedDays.map((d) => ({
+      dayOfWeek: d,
+      startTime: dayTimeMap[d]?.startTime || "09:00",
+      endTime: dayTimeMap[d]?.endTime || "10:30",
+    }));
+
+    const firstSlot = daySchedules[0] || { startTime: "09:00", endTime: "10:30" };
+
+    const payload: any = {
       roomNumber,
       building,
       floor,
       capacity,
       description,
       features: selectedFeatures,
+      fixedSchedule: !editingRoom
+        ? {
+            enabled: fixedEnabled,
+            daysOfWeek: fixedDays,
+            daySchedules,
+            startDate: fixedStartDate,
+            startTime: firstSlot.startTime,
+            endTime: firstSlot.endTime,
+            weeks: fixedWeeks,
+            label: fixedLabel,
+            semesterName: trimmedSemester,
+            sectionNo: sectionNo.trim(),
+            facultyId: selectedFacultyId,
+            facultyName: finalFacultyName,
+          }
+        : undefined,
     };
 
-    const res = editingRoom
+    const res: any = editingRoom
       ? await updateRoomAction(editingRoom.id, payload)
       : await createRoomAction(payload);
 
@@ -76,18 +188,24 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
     if (res.error) {
       toast.error(res.error);
     } else {
-      toast.success(editingRoom ? "Room updated." : "New room created.");
+      toast.success(
+        editingRoom
+          ? "Room updated."
+          : res.fixedSlotsCreated
+          ? `Room created with ${res.fixedSlotsCreated} fixed recurring class slots!`
+          : "New room created."
+      );
       setModalOpen(false);
     }
   }
 
   async function handleDelete(room: any) {
-    if (!confirm(`Delete or archive Room ${room.roomNumber}? Rooms with booking history will be archived.`)) {
+    if (!confirm(`Permanently delete Room ${room.roomNumber}? This will also remove its associated bookings.`)) {
       return;
     }
-    const res = await deleteRoomAction(room.id);
+    const res: any = await deleteRoomAction(room.id);
     if (res.error) toast.error(res.error);
-    else toast.success(res.archived ? "Room archived (has booking history)." : "Room deleted.");
+    else toast.success(`Room ${room.roomNumber} permanently deleted.`);
   }
 
   return (
@@ -164,7 +282,7 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900">
                 {editingRoom ? `Edit Room ${editingRoom.roomNumber}` : "Add New University Room"}
@@ -249,6 +367,221 @@ export function AdminRoomsClient({ rooms }: { rooms: any[] }) {
                   })}
                 </div>
               </div>
+
+              {!editingRoom && (
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={fixedEnabled}
+                      onChange={(e) => setFixedEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600"
+                    />
+                    <CalendarClock className="w-4 h-4 text-indigo-600" />
+                    Set Fixed Recurring Class Schedule for This Room
+                  </label>
+
+                  {fixedEnabled && (
+                    <div className="space-y-3 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Semester Name (Select saved or type new)
+                        </label>
+                        <input
+                          type="text"
+                          list="semester-name-options"
+                          value={semesterName}
+                          onChange={(e) => setSemesterName(e.target.value)}
+                          placeholder="e.g., Fall 2026 or Spring 2027"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                        />
+                        <datalist id="semester-name-options">
+                          {semesterOptions.map((sem) => (
+                            <option key={sem} value={sem} />
+                          ))}
+                        </datalist>
+                        {semesterOptions.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {semesterOptions.map((sem) => (
+                              <button
+                                type="button"
+                                key={sem}
+                                onClick={() => setSemesterName(sem)}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition ${
+                                  semesterName === sem
+                                    ? "bg-indigo-600 text-white border-indigo-600"
+                                    : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"
+                                }`}
+                              >
+                                {sem}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Section No
+                          </label>
+                          <input
+                            type="text"
+                            value={sectionNo}
+                            onChange={(e) => setSectionNo(e.target.value)}
+                            placeholder="e.g., Section A or 7A"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Faculty
+                          </label>
+                          {facultyList.length > 0 ? (
+                            <select
+                              value={selectedFacultyId}
+                              onChange={(e) => setSelectedFacultyId(e.target.value)}
+                              className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                            >
+                              <option value="">-- Select Faculty --</option>
+                              {facultyList.map((fac) => (
+                                <option key={fac.id} value={fac.id}>
+                                  {fac.name}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={customFacultyName}
+                              onChange={(e) => setCustomFacultyName(e.target.value)}
+                              placeholder="Enter Faculty Name"
+                              className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      {facultyList.length > 0 && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Or Custom Faculty Name (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={customFacultyName}
+                            onChange={(e) => setCustomFacultyName(e.target.value)}
+                            placeholder="Leave empty to use selected faculty above"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <span className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Select Class Days
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {WEEKDAYS.map((day) => {
+                            const active = fixedDays.includes(day.value);
+                            return (
+                              <button
+                                type="button"
+                                key={day.value}
+                                onClick={() => toggleFixedDay(day.value)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+                                  active
+                                    ? "bg-indigo-600 text-white border-indigo-600"
+                                    : "bg-white text-slate-700 border-slate-200"
+                                }`}
+                              >
+                                {day.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Per-Weekday Start & End Time rows */}
+                      {fixedDays.length > 0 && (
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5">
+                          <span className="block text-[11px] font-bold text-slate-700">
+                            Time Slot Per Selected Day
+                          </span>
+                          {WEEKDAYS.filter((d) => fixedDays.includes(d.value)).map((day) => {
+                            const slot = dayTimeMap[day.value] || {
+                              startTime: day.defaultStart,
+                              endTime: day.defaultEnd,
+                            };
+                            return (
+                              <div
+                                key={day.value}
+                                className="grid grid-cols-12 items-center gap-2 text-xs"
+                              >
+                                <span className="col-span-3 font-bold text-slate-800">{day.label}</span>
+                                <input
+                                  type="time"
+                                  value={slot.startTime}
+                                  onChange={(e) => updateDayTime(day.value, "startTime", e.target.value)}
+                                  className="col-span-4 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
+                                />
+                                <input
+                                  type="time"
+                                  value={slot.endTime}
+                                  onChange={(e) => updateDayTime(day.value, "endTime", e.target.value)}
+                                  className="col-span-5 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Start Date
+                          </label>
+                          <input
+                            type="date"
+                            value={fixedStartDate}
+                            onChange={(e) => setFixedStartDate(e.target.value)}
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Course / Slot Title
+                          </label>
+                          <input
+                            type="text"
+                            value={fixedLabel}
+                            onChange={(e) => setFixedLabel(e.target.value)}
+                            placeholder="e.g., PHY-107 Routine"
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Duration (Weeks)
+                        </label>
+                        <select
+                          value={fixedWeeks}
+                          onChange={(e) => setFixedWeeks(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                        >
+                          <option value={8}>8 Weeks (2 Months)</option>
+                          <option value={12}>12 Weeks (Semester)</option>
+                          <option value={16}>16 Weeks (Full Semester)</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Room Description</label>

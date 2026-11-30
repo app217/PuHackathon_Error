@@ -214,3 +214,52 @@ export async function toggleStaffStatusAction(staffId: string, blocked: boolean)
   revalidatePath("/admin/staff");
   return { success: true };
 }
+
+export async function createFacultyAction(rawInput: {
+  fullName: string;
+  email: string;
+  department: string;
+  password: string;
+}) {
+  await requireRole(["ADMIN"]);
+
+  const fullName = String(rawInput?.fullName || "").trim();
+  const email = String(rawInput?.email || "").trim().toLowerCase();
+  const department = String(rawInput?.department || "").trim();
+  const password = String(rawInput?.password || "");
+
+  if (fullName.length < 2) {
+    return { error: "Full name must be at least 2 characters." };
+  }
+  if (!email || !email.includes("@")) {
+    return { error: "Valid university email is required." };
+  }
+  if (!department) {
+    return { error: "Department is required." };
+  }
+  if (password.length < 6) {
+    return { error: "Password must be at least 6 characters." };
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    return { error: "An account with this email already exists." };
+  }
+
+  const passwordHash = await argon2.hash(password);
+
+  await prisma.user.create({
+    data: {
+      fullName,
+      email,
+      department,
+      passwordHash,
+      role: "FACULTY",
+      isBlocked: false,
+    },
+  });
+
+  revalidatePath("/admin/faculty");
+  revalidatePath("/admin/dashboard");
+  return { success: true };
+}

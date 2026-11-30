@@ -1,15 +1,14 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { registerAction } from "@/app/actions/auth.actions";
-import { University, User, Mail, Lock, Building2, IdCard, GraduationCap, Briefcase, ArrowRight } from "lucide-react";
+import { University, User, Mail, Lock, Building2, IdCard, ArrowRight } from "lucide-react";
 
 export function RegisterForm() {
   const router = useRouter();
-  const [role, setRole] = useState<"STUDENT" | "FACULTY">("STUDENT");
   const [fullName, setFullName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [email, setEmail] = useState("");
@@ -17,6 +16,7 @@ export function RegisterForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [logoMissing, setLogoMissing] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,8 +32,8 @@ export function RegisterForm() {
       email,
       password,
       department,
-      role,
-      studentId: role === "STUDENT" ? studentId : undefined,
+      role: "STUDENT",
+      studentId,
     });
     setLoading(false);
 
@@ -42,181 +42,191 @@ export function RegisterForm() {
       return;
     }
 
-    toast.success("Account created successfully! Please sign in.");
+    toast.success("Student account created successfully! Please sign in.");
     router.push("/login");
     router.refresh();
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-            <University className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Create UniSpace Account</h1>
-            <p className="text-xs text-slate-500">Register as a Student or Faculty Member</p>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#f6f7fa] text-slate-900 flex flex-col justify-between relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(164,22,26,0.10),transparent_45%),radial-gradient(circle_at_bottom_left,rgba(11,37,69,0.10),transparent_50%)]"
+      />
+      <div className="h-1.5 w-full bg-[#A4161A] relative z-10" />
 
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 mb-5">
-          <button
-            type="button"
-            onClick={() => setRole("STUDENT")}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition ${
-              role === "STUDENT"
-                ? "bg-white text-indigo-600 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <GraduationCap className="w-4 h-4" />
-            Student
-          </button>
-          <button
-            type="button"
-            onClick={() => setRole("FACULTY")}
-            className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition ${
-              role === "FACULTY"
-                ? "bg-white text-indigo-600 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <Briefcase className="w-4 h-4" />
-            Faculty
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700 mb-1">
-              Full Name
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                id="fullName"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Arafat Rahman"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          {role === "STUDENT" && (
-            <div>
-              <label htmlFor="studentId" className="block text-xs font-semibold text-slate-700 mb-1">
-                Student ID
-              </label>
-              <div className="relative">
-                <IdCard className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  id="studentId"
-                  type="text"
-                  required
-                  value={studentId}
-                  onChange={(e) => setStudentId(e.target.value)}
-                  placeholder="e.g. 22101045"
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+          <div className="bg-[#0B2545] px-6 py-5 text-white border-b-4 border-[#A4161A]">
+            <div className="flex items-center gap-3.5">
+              <div className="w-14 h-14 rounded-xl bg-white p-1.5 shadow-md ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                {!logoMissing ? (
+                  <img
+                    src="/images/presidency-logo.png"
+                    alt="Presidency University"
+                    className="w-full h-full object-contain"
+                    onError={() => setLogoMissing(true)}
+                  />
+                ) : (
+                  <University className="w-7 h-7 text-[#A4161A]" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-200">
+                  Sapientia Et Scientia
+                </p>
+                <h1 className="text-lg font-bold tracking-tight leading-snug text-white truncate">
+                  Presidency University
+                </h1>
+                <p className="text-xs text-slate-300">
+                  Student Account Registration
+                </p>
               </div>
             </div>
-          )}
-
-          <div>
-            <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">
-              University Email
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={role === "STUDENT" ? "you@student.university.edu" : "you@university.edu"}
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
           </div>
 
-          <div>
-            <label htmlFor="department" className="block text-xs font-semibold text-slate-700 mb-1">
-              Department
-            </label>
-            <div className="relative">
-              <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                id="department"
-                type="text"
-                required
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                placeholder="e.g. CSE, EEE, BBA"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+          <div className="p-6 sm:p-7">
+            <div className="mb-4">
+              <h2 className="text-base font-bold text-[#0B2545]">Create Student Account</h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Faculty accounts are provisioned directly by the university administration.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-3.5">
+              <div>
+                <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="fullName"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Arafat Rahman"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="studentId" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Student ID
+                </label>
+                <div className="relative">
+                  <IdCard className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="studentId"
+                    type="text"
+                    required
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value)}
+                    placeholder="e.g. 251045038"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1">
+                  University Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@pu.edu.bd"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="department" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Department
+                </label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="department"
+                    type="text"
+                    required
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="e.g. CSE, EEE, BBA"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="password" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="password"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="confirmPassword"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#A4161A] hover:bg-[#861115] active:bg-[#6E0D10] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 mt-2 cursor-pointer"
+              >
+                {loading ? "Creating account..." : "Register as Student"}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+
+            <div className="mt-6 pt-5 border-t border-slate-100 text-center text-xs text-slate-600">
+              Already have an account?{" "}
+              <Link href="/login" className="text-[#A4161A] font-semibold hover:underline">
+                Sign In
+              </Link>
             </div>
           </div>
-
-          <div>
-            <label htmlFor="password" className="block text-xs font-semibold text-slate-700 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-700 mb-1">
-              Confirm Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                id="confirmPassword"
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter password"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60 mt-2"
-          >
-            {loading ? "Creating account..." : `Register as ${role === "STUDENT" ? "Student" : "Faculty"}`}
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
-
-        <div className="mt-6 pt-5 border-t border-slate-100 text-center text-xs text-slate-600">
-          Already have an account?{" "}
-          <Link href="/login" className="text-indigo-600 font-semibold hover:underline">
-            Sign In
-          </Link>
         </div>
-      </div>
+      </main>
+
+      <footer className="relative z-10 py-3 px-4 text-center text-[11px] text-slate-400">
+        Presidency University &bull; Campus Room Management System
+      </footer>
     </div>
   );
 }

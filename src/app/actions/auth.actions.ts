@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
@@ -9,7 +9,7 @@ export interface RegisterPayload {
   email: string;
   password: string;
   department: string;
-  role: "STUDENT" | "FACULTY";
+  role?: "STUDENT" | "FACULTY";
   studentId?: string;
 }
 
@@ -19,9 +19,8 @@ export async function registerAction(rawInput: RegisterPayload) {
     const email = String(rawInput?.email ?? "").trim().toLowerCase();
     const password = String(rawInput?.password ?? "");
     const department = String(rawInput?.department ?? "").trim();
-    const role = rawInput?.role === "FACULTY" ? "FACULTY" : "STUDENT";
-    const studentIdRaw = String(rawInput?.studentId ?? "").trim();
-    const studentId = role === "STUDENT" ? studentIdRaw : null;
+    const role = "STUDENT" as const;
+    const studentId = String(rawInput?.studentId ?? "").trim();
 
     if (!fullName || !email || !password || !department) {
       return { error: "Full name, university email, department, and password are required." };
@@ -31,7 +30,7 @@ export async function registerAction(rawInput: RegisterPayload) {
       return { error: "Password must be at least 6 characters long." };
     }
 
-    if (role === "STUDENT" && !studentId) {
+    if (!studentId) {
       return { error: "Student ID is required for student registration." };
     }
 
@@ -40,11 +39,9 @@ export async function registerAction(rawInput: RegisterPayload) {
       return { error: "An account with this university email already exists." };
     }
 
-    if (studentId) {
-      const existingStudent = await prisma.user.findUnique({ where: { studentId } });
-      if (existingStudent) {
-        return { error: "This Student ID is already registered." };
-      }
+    const existingStudent = await prisma.user.findUnique({ where: { studentId } });
+    if (existingStudent) {
+      return { error: "This Student ID is already registered." };
     }
 
     const passwordHash = await argon2.hash(password);

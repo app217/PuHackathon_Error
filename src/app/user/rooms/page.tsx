@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { RoomsExplorer } from "@/components/rooms/RoomsExplorer";
 
@@ -36,12 +36,12 @@ export default async function UserRoomsPage() {
         <div>
           <h2 className="text-2xl font-bold text-slate-900">All University Rooms</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Select a room to pick available slots or custom time, join live queues, or book recurring sessions
+            Select a room to pick available slots or custom time, or join live queues
           </p>
         </div>
         <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
           {user.role === "FACULTY"
-            ? "Faculty Mode: Instant Approval (Semester Recurring -> Admin)"
+            ? "Faculty Mode: Instant Approval (Single Session)"
             : "Student Mode: Queue & Admin Approval"}
         </span>
       </div>

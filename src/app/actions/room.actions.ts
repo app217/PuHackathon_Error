@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
@@ -185,43 +185,33 @@ export async function createRoomAction(rawInput: RoomPayload) {
       });
 
       if (occurrences.length > 0) {
-        let baseCount = await tx.booking.count();
+        const baseCount = await tx.booking.count();
         const batchTag = crypto.randomBytes(2).toString("hex").toUpperCase();
-        for (let i = 0; i < occurrences.length; i++) {
-          const occ = occurrences[i];
-          baseCount += 1;
-          const bookingCode = `BK-${new Date().getFullYear()}-${String(baseCount).padStart(4, "0")}-${batchTag}${i + 1}`;
-          await tx.booking.create({
-            data: {
-              bookingCode,
-              userId: assignedUserId,
-              roomId: createdRoom.id,
-              bookingDate: occ.dateOnly,
-              startTime: occ.startDt,
-              endTime: occ.endDt,
-              purpose: formattedPurpose,
-              description:
-                metaParts.length > 0
-                  ? `${metaParts.join(" | ")} • Pre-configured fixed class slot`
-                  : "Pre-configured fixed recurring class slot set during room creation",
-              status: "APPROVED",
-              recurringGroupId: groupId,
-              statusHistory: {
-                create: {
-                  changedById: admin.id,
-                  oldStatus: null,
-                  newStatus: "APPROVED",
-                  reason: "Fixed recurring class slot configured by Admin",
-                },
-              },
-            },
-          });
-          createdFixedCount += 1;
-        }
+        const yearNow = new Date().getFullYear();
+        const descText =
+          metaParts.length > 0
+            ? `${metaParts.join(" | ")} • Pre-configured fixed class slot`
+            : "Pre-configured fixed recurring class slot set during room creation";
+
+        const bookingRows = occurrences.map((occ: any, i: number) => ({
+          bookingCode: `BK-${yearNow}-${String(baseCount + i + 1).padStart(4, "0")}-${batchTag}${i + 1}`,
+          userId: assignedUserId,
+          roomId: createdRoom.id,
+          bookingDate: occ.dateOnly,
+          startTime: occ.startDt,
+          endTime: occ.endDt,
+          purpose: formattedPurpose,
+          description: descText,
+          status: "APPROVED" as const,
+          recurringGroupId: groupId,
+        }));
+
+        await tx.booking.createMany({ data: bookingRows });
+        createdFixedCount = bookingRows.length;
       }
 
       return createdRoom;
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     revalidatePath("/admin/rooms");
     revalidatePath("/admin/dashboard");
@@ -266,7 +256,7 @@ export async function updateRoomAction(roomId: string, rawInput: RoomPayload) {
     }
 
     const room = await prisma.$transaction(async (tx) => {
-      await tx.roomFeature.deleteMany({ where: { roomId: id } });
+      await tx.roomFeature.deleteMany({ where: { roomId: id } }, { maxWait: 10000, timeout: 25000 });
       return tx.room.update({
         where: { id },
         data: {
@@ -282,7 +272,7 @@ export async function updateRoomAction(roomId: string, rawInput: RoomPayload) {
         },
         include: { features: true },
       });
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     revalidatePath("/admin/rooms");
     revalidatePath("/admin/dashboard");
@@ -321,7 +311,7 @@ export async function deleteRoomAction(roomId: string) {
 
       await tx.roomFeature.deleteMany({ where: { roomId: id } });
       await tx.room.delete({ where: { id } });
-    });
+    }, { maxWait: 10000, timeout: 25000 });
 
     revalidatePath("/admin/rooms");
     revalidatePath("/admin/dashboard");

@@ -392,3 +392,97 @@ export async function verifyAdminEmailChangeOtpAction(otpRaw: string) {
   revalidatePath("/admin/dashboard");
   return { success: true, newEmail: matched.newEmail };
 }
+
+
+export async function deleteUserByAdminAction(targetUserId: string) {
+  try {
+    const id = String(targetUserId || "").trim();
+    if (!id) {
+      return { error: "Invalid user ID." };
+    }
+
+    const existing = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, role: true, fullName: true },
+    });
+
+    if (!existing) {
+      return { error: "User not found." };
+    }
+
+    if (existing.role === "ADMIN") {
+      return { error: "Admin accounts cannot be deleted from here." };
+    }
+
+    await prisma.$transaction([
+      prisma.accountActionToken.deleteMany({ where: { userId: id } }),
+      prisma.notification.deleteMany({ where: { userId: id } }),
+      prisma.bookingStatusHistory.deleteMany({
+        where: {
+          OR: [
+            { changedById: id },
+            { booking: { userId: id } },
+          ],
+        },
+      }),
+      prisma.booking.deleteMany({ where: { userId: id } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
+
+    return { success: true };
+  } catch (err: any) {
+    return { error: err?.message || "Failed to remove user." };
+  }
+}
+
+export async function updateUserByAdminAction(input: {
+  userId: string;
+  fullName: string;
+  email: string;
+  department?: string | null;
+}) {
+  await requireRole(["ADMIN"]);
+
+  const userId = String(input?.userId || "").trim();
+  const fullName = String(input?.fullName || "").trim();
+  const email = String(input?.email || "").trim().toLowerCase();
+  const department =
+    input?.department === undefined || input?.department === null
+      ? null
+      : String(input.department).trim() || null;
+
+  if (!userId || fullName.length < 2 || !email.includes("@")) {
+    return { error: "Valid user, full name, and email are required." };
+  }
+
+  const existing = await prisma.user.findUnique({ where: { id: userId } });
+  if (!existing) {
+    return { error: "User account not found." };
+  }
+
+  const duplicateEmail = await prisma.user.findFirst({
+    where: {
+      email,
+      NOT: { id: userId },
+    },
+    select: { id: true },
+  });
+  if (duplicateEmail) {
+    return { error: "Another account already uses this email address." };
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      fullName,
+      email,
+      department,
+    },
+  });
+
+  revalidatePath("/admin/faculty");
+  revalidatePath("/admin/staff");
+  revalidatePath("/admin/students");
+  revalidatePath("/admin/dashboard");
+  return { success: true };
+}

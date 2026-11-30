@@ -205,7 +205,7 @@ export function MyBookingsClient({
           >
             Single Bookings ({singleBookings.length})
           </button>
-          <button
+          {userRole !== "FACULTY" && (<button
             type="button"
             onClick={() => setViewFilter("RECURRING")}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
@@ -216,6 +216,7 @@ export function MyBookingsClient({
           >
             <Repeat className="w-3.5 h-3.5" /> Recurring Bookings ({recurringBookings.length})
           </button>
+          )}
         </div>
       )}
 

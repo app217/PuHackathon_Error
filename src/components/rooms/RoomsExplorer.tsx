@@ -16,7 +16,6 @@ import {
   X,
   LayoutGrid,
   CalendarRange,
-  Repeat,
   Sparkles,
   ShieldCheck,
 } from "lucide-react";
@@ -60,16 +59,6 @@ const QUICK_SLOTS = [
   { label: "16:00 - 18:00", start: "16:00", end: "18:00" },
 ];
 
-const WEEKDAYS = [
-  { label: "Sun", value: 0, defaultStart: "15:00", defaultEnd: "17:00" },
-  { label: "Mon", value: 1, defaultStart: "10:00", defaultEnd: "11:00" },
-  { label: "Tue", value: 2, defaultStart: "09:00", defaultEnd: "10:30" },
-  { label: "Wed", value: 3, defaultStart: "09:00", defaultEnd: "10:30" },
-  { label: "Thu", value: 4, defaultStart: "11:00", defaultEnd: "12:30" },
-  { label: "Fri", value: 5, defaultStart: "09:00", defaultEnd: "10:30" },
-  { label: "Sat", value: 6, defaultStart: "09:00", defaultEnd: "10:30" },
-];
-
 const TIMELINE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
 export function RoomsExplorer({
@@ -103,20 +92,6 @@ export function RoomsExplorer({
   const [slotMode, setSlotMode] = useState<"PRESET" | "CUSTOM">("PRESET");
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("10:00");
-
-  // Faculty Semester Recurring options (sent to Admin for approval)
-  const [isSemesterRecurring, setIsSemesterRecurring] = useState(false);
-  const [repeatWeeks, setRepeatWeeks] = useState<number>(12);
-  const [repeatDaysOfWeek, setRepeatDaysOfWeek] = useState<number[]>([6, 1, 4]); // Sat, Mon, Thu
-  const [dayTimeMap, setDayTimeMap] = useState<Record<number, { startTime: string; endTime: string }>>({
-    0: { startTime: "15:00", endTime: "17:00" },
-    1: { startTime: "10:00", endTime: "11:00" },
-    2: { startTime: "09:00", endTime: "10:30" },
-    3: { startTime: "09:00", endTime: "10:30" },
-    4: { startTime: "11:00", endTime: "12:30" },
-    5: { startTime: "09:00", endTime: "10:30" },
-    6: { startTime: "09:00", endTime: "10:30" },
-  });
 
   const [purpose, setPurpose] = useState("");
   const [description, setDescription] = useState("");
@@ -156,7 +131,6 @@ export function RoomsExplorer({
     setBookingRoom(room);
     setModalDate(selectedDate);
     setSuggestedRooms([]);
-    setIsSemesterRecurring(false);
 
     const dayBookings = getBookingsForDate(room, selectedDate);
 
@@ -305,23 +279,6 @@ export function RoomsExplorer({
     };
   }, [bookingRoom, modalDate, startTime, endTime, modalDayBookings, currentUserId]);
 
-  function toggleWeekday(dayVal: number) {
-    setRepeatDaysOfWeek((prev) =>
-      prev.includes(dayVal) ? prev.filter((d) => d !== dayVal) : [...prev, dayVal]
-    );
-  }
-
-  function updateDayTime(dayVal: number, field: "startTime" | "endTime", val: string) {
-    setDayTimeMap((prev) => ({
-      ...prev,
-      [dayVal]: {
-        startTime: prev[dayVal]?.startTime || "09:00",
-        endTime: prev[dayVal]?.endTime || "10:30",
-        [field]: val,
-      },
-    }));
-  }
-
   async function handleBookingSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!bookingRoom) return;
@@ -349,17 +306,10 @@ export function RoomsExplorer({
         endTime,
         purpose,
         description,
-        isSemesterRecurring: currentUserRole === "FACULTY" ? isSemesterRecurring : false,
-        repeatWeeks: currentUserRole === "FACULTY" && isSemesterRecurring ? repeatWeeks : 1,
-        repeatDaysOfWeek: currentUserRole === "FACULTY" && isSemesterRecurring ? repeatDaysOfWeek : [],
-        daySchedules:
-          currentUserRole === "FACULTY" && isSemesterRecurring
-            ? repeatDaysOfWeek.map((d) => ({
-                dayOfWeek: d,
-                startTime: dayTimeMap[d]?.startTime || startTime,
-                endTime: dayTimeMap[d]?.endTime || endTime,
-              }))
-            : [],
+        isSemesterRecurring: false,
+        repeatWeeks: 1,
+        repeatDaysOfWeek: [],
+        daySchedules: [],
       });
 
       if (res?.error) {
@@ -373,15 +323,11 @@ export function RoomsExplorer({
       toast.success(
         res?.autoApproved
           ? "Booking auto-approved for Faculty!"
-          : res?.sentToAdmin
-          ? `Semester recurring request (${res.createdCount || 1} sessions) sent to Admin!`
           : "Booking request added to queue!"
       );
       setBookingRoom(null);
       setPurpose("");
       setDescription("");
-      setIsSemesterRecurring(false);
-      setRepeatWeeks(12);
       setSuggestedRooms([]);
       router.refresh();
     } finally {
@@ -543,7 +489,7 @@ export function RoomsExplorer({
                   <td className="p-3 font-semibold text-slate-900">
                     <div>Room {room.roomNumber}</div>
                     <div className="text-[11px] font-normal text-slate-500">
-                      {room.building} â€¢ {room.capacity} seats
+                      {room.building} • {room.capacity} seats
                     </div>
                   </td>
                   {TIMELINE_HOURS.map((hr) => {
@@ -611,7 +557,7 @@ export function RoomsExplorer({
                       </div>
                       <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
                         <Building2 className="w-3.5 h-3.5 text-slate-400" /> {room.building}
-                        <span>â€¢</span>
+                        <span>•</span>
                         <Layers className="w-3.5 h-3.5 text-slate-400" /> {room.floor}
                       </p>
                     </div>
@@ -657,7 +603,7 @@ export function RoomsExplorer({
                                 hour: "2-digit",
                                 minute: "2-digit",
                               })}{" "}
-                              â€¢ {label}
+                              • {label}
                             </span>
                           );
                         })}
@@ -685,7 +631,7 @@ export function RoomsExplorer({
                     }}
                     className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition"
                   >
-                    {currentUserRole === "FACULTY" ? "Book / Recurring" : "Request Booking"}
+                    Request Booking
                   </button>
                 </div>
               </div>
@@ -702,7 +648,7 @@ export function RoomsExplorer({
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Room {detailRoom.roomNumber}</h2>
                 <p className="text-xs text-slate-500">
-                  {detailRoom.building} â€¢ {detailRoom.floor} â€¢ Capacity: {detailRoom.capacity} Seats
+                  {detailRoom.building} • {detailRoom.floor} • Capacity: {detailRoom.capacity} Seats
                 </p>
               </div>
               <button
@@ -807,7 +753,7 @@ export function RoomsExplorer({
                   Book Room {bookingRoom.roomNumber}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {bookingRoom.building} â€¢ {bookingRoom.capacity} Seats
+                  {bookingRoom.building} • {bookingRoom.capacity} Seats
                 </p>
               </div>
               <button
@@ -826,9 +772,7 @@ export function RoomsExplorer({
               <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs text-indigo-950 flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                 <span>
-                  {isSemesterRecurring
-                    ? "Full-semester recurring requests are sent to Admin for approval."
-                    : "Single session requests for open slots are auto-approved for Faculty."}
+                  Single session requests for open slots are auto-approved for Faculty.
                 </span>
               </div>
             )}
@@ -837,7 +781,7 @@ export function RoomsExplorer({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {isSemesterRecurring ? "Start Date *" : "Date *"}
+                    Date *
                   </label>
                   <input
                     type="date"
@@ -984,7 +928,7 @@ export function RoomsExplorer({
                       Booked / Active Slots on {modalDate}:{" "}
                     </span>
                     {modalDayBookings.filter((b: any) => b.status === "APPROVED").length === 0 ? (
-                      <span className="text-slate-500">None yet â€” pick any start & end time.</span>
+                      <span className="text-slate-500">None yet — pick any start & end time.</span>
                     ) : (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {modalDayBookings
@@ -1042,7 +986,7 @@ export function RoomsExplorer({
                 !selectedSlotCheck?.isApprovedBooked &&
                 (selectedSlotCheck?.pendingQueueCount ?? 0) > 0 && (
                   <div className="text-xs font-medium text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
-                    This slot is not approved yetâ€”your request will join the queue at position{" "}
+                    This slot is not approved yet—your request will join the queue at position{" "}
                     <strong>#{(selectedSlotCheck?.pendingQueueCount ?? 0) + 1}</strong>.
                   </div>
                 )}
@@ -1123,99 +1067,6 @@ export function RoomsExplorer({
                 />
               </div>
 
-              {currentUserRole === "FACULTY" && (
-                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isSemesterRecurring}
-                      onChange={(e) => setIsSemesterRecurring(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600"
-                    />
-                    <Repeat className="w-3.5 h-3.5 text-indigo-600" />
-                    Full Semester Recurring Class (Requires Admin Approval)
-                  </label>
-
-                  {isSemesterRecurring && (
-                    <div className="space-y-2.5 pt-1">
-                      <div>
-                        <span className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Select Days of Week
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {WEEKDAYS.map((day) => {
-                            const active = repeatDaysOfWeek.includes(day.value);
-                            return (
-                              <button
-                                key={day.value}
-                                type="button"
-                                onClick={() => toggleWeekday(day.value)}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
-                                  active
-                                    ? "bg-indigo-600 text-white border-indigo-600"
-                                    : "bg-white text-slate-700 border-slate-200"
-                                }`}
-                              >
-                                {day.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {repeatDaysOfWeek.length > 0 && (
-                        <div className="space-y-2 rounded-xl border border-indigo-200 bg-white p-2.5">
-                          <span className="block text-[11px] font-bold text-slate-800">
-                            Time Slot Per Selected Day
-                          </span>
-                          {WEEKDAYS.filter((d) => repeatDaysOfWeek.includes(d.value)).map((day) => {
-                            const slot = dayTimeMap[day.value] || {
-                              startTime: day.defaultStart,
-                              endTime: day.defaultEnd,
-                            };
-                            return (
-                              <div
-                                key={day.value}
-                                className="grid grid-cols-12 items-center gap-2 text-xs"
-                              >
-                                <span className="col-span-3 font-bold text-slate-800">{day.label}</span>
-                                <input
-                                  type="time"
-                                  value={slot.startTime}
-                                  onChange={(e) => updateDayTime(day.value, "startTime", e.target.value)}
-                                  className="col-span-4 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
-                                />
-                                <input
-                                  type="time"
-                                  value={slot.endTime}
-                                  onChange={(e) => updateDayTime(day.value, "endTime", e.target.value)}
-                                  className="col-span-5 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Duration (Weeks)
-                        </label>
-                        <select
-                          value={repeatWeeks}
-                          onChange={(e) => setRepeatWeeks(Number(e.target.value))}
-                          className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
-                        >
-                          <option value={8}>8 Weeks (2 Months)</option>
-                          <option value={12}>12 Weeks (3 Months / Semester)</option>
-                          <option value={16}>16 Weeks (Full 4-Month Semester)</option>
-                        </select>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Notes (Optional)
@@ -1253,8 +1104,6 @@ export function RoomsExplorer({
                 >
                   {submitting
                     ? "Submitting..."
-                    : isSemesterRecurring
-                    ? "Send Semester Request to Admin"
                     : currentUserRole === "FACULTY"
                     ? "Auto-Approve Booking"
                     : (selectedSlotCheck?.pendingQueueCount ?? 0) > 0
@@ -1269,4 +1118,3 @@ export function RoomsExplorer({
     </div>
   );
 }
-

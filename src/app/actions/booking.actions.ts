@@ -117,8 +117,7 @@ const roomId = String(rawInput?.roomId || "").trim();
   const purpose = String(rawInput?.purpose || "").trim();
   const description = rawInput?.description ? String(rawInput.description).trim() : null;
 
-  const isSemesterRecurring =
-    user.role === "FACULTY" && Boolean(rawInput?.isSemesterRecurring);
+  const isSemesterRecurring = false;
   const repeatWeeks = isSemesterRecurring
     ? Math.min(16, Math.max(2, Number(rawInput?.repeatWeeks || 12) || 12))
     : 1;
@@ -146,7 +145,7 @@ const roomId = String(rawInput?.roomId || "").trim();
   // Faculty single booking => auto APPROVED
   // Faculty semester recurring => goes to ADMIN as PENDING
   // Student booking => goes to ADMIN as PENDING
-  const autoApprove = user.role === "FACULTY" && !isSemesterRecurring;
+  const autoApprove = user.role === "FACULTY";
   const initialStatus = autoApprove ? "APPROVED" : "PENDING";
   const recurringGroupId =
     occurrences.length > 1 ? `SEM-${crypto.randomUUID().slice(0, 8).toUpperCase()}` : null;

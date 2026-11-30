@@ -29,6 +29,8 @@ model User {
   passwordHash  String
   role          Role     @default(STUDENT)
   isBlocked     Boolean  @default(false)
+  blockedUntil        DateTime?
+  approvedCancelCount Int      @default(0)
   noShowCount   Int      @default(0)
   blockedReason String?
   emailVerified DateTime?
@@ -46,6 +48,7 @@ model User {
 model Room {
   id          String   @id @default(cuid())
   roomNumber  String   @unique
+  category    String   @default("CLASSROOM")
   building    String
   floor       String
   capacity    Int

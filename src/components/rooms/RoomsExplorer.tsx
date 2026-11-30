@@ -14,7 +14,6 @@ import {
   Search,
   ListOrdered,
   X,
-  CheckCircle2,
   LayoutGrid,
   CalendarRange,
   Repeat,
@@ -28,6 +27,7 @@ interface RoomRecord {
   building: string;
   floor: string;
   capacity: number;
+  category?: string | null;
   bufferMinutes?: number;
   description: string | null;
   features: { name: string }[];
@@ -44,6 +44,13 @@ const ALL_FEATURES = [
   "Laboratory",
   "Whiteboard",
 ];
+
+const CATEGORY_FILTERS = [
+  { value: "ALL", label: "All Categories" },
+  { value: "CLASSROOM", label: "Classroom" },
+  { value: "LAB", label: "Lab" },
+  { value: "SEMINAR", label: "Seminar" },
+] as const;
 
 const QUICK_SLOTS = [
   { label: "08:00 - 10:00", start: "08:00", end: "10:00" },
@@ -84,7 +91,8 @@ export function RoomsExplorer({
 
   const [selectedDate, setSelectedDate] = useState(tomorrowStr);
   const [searchQuery, setSearchQuery] = useState("");
-  const [featureFilter, setFeatureFilter] = useState("ALL");
+  const [featureFilter, setFeatureFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "CLASSROOM" | "LAB" | "SEMINAR">("ALL");
   const [minCapacity, setMinCapacity] = useState<number>(0);
   const [viewMode, setViewMode] = useState<"GRID" | "TIMELINE">("GRID");
 
@@ -184,10 +192,49 @@ export function RoomsExplorer({
           r.building.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesFeature =
           featureFilter === "ALL" || r.features.some((f) => f.name === featureFilter);
+        const matchesCategory =
+          categoryFilter === "ALL" || String(r.category || "CLASSROOM").toUpperCase() === categoryFilter;
         const matchesCap = r.capacity >= minCapacity;
-        return matchesText && matchesFeature && matchesCap;
+        return matchesText && matchesFeature && matchesCategory && matchesCap;
       });
-  }, [rooms, selectedDate, searchQuery, featureFilter, minCapacity]);
+  }, [rooms, selectedDate, searchQuery, featureFilter, categoryFilter, minCapacity]);
+
+  function timeToMinutes(t: string): number | null {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(t || "").trim());
+    if (!match) return null;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return h * 60 + m;
+  }
+
+  function minutesToTime(totalMins: number): string {
+    const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMins));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  }
+
+  function handleStartTimeChange(nextStart: string) {
+    setStartTime(nextStart);
+    const startM = timeToMinutes(nextStart);
+    const endM = timeToMinutes(endTime);
+    if (startM !== null) {
+      if (endM === null || endM <= startM) {
+        const suggestedEnd =
+          startM + 60 <= 23 * 60 + 59 ? startM + 60 : Math.min(23 * 60 + 59, startM + 30);
+        setEndTime(minutesToTime(suggestedEnd));
+      }
+    }
+  }
+
+  const isCustomTimeInvalid = useMemo(() => {
+    const s = timeToMinutes(startTime);
+    const e = timeToMinutes(endTime);
+    return s !== null && e !== null && s >= e;
+  }, [startTime, endTime]);
 
   const modalDayBookings = useMemo(() => {
     if (!bookingRoom) return [];
@@ -292,22 +339,23 @@ export function RoomsExplorer({
         if (Array.isArray(res.suggestedRooms) && res.suggestedRooms.length > 0) {
           setSuggestedRooms(res.suggestedRooms);
         }
-      } else {
-        toast.success(
-          res?.autoApproved
-            ? "Booking auto-approved for Faculty!"
-            : res?.sentToAdmin
-            ? `Semester recurring request (${res.createdCount || 1} sessions) sent to Admin!`
-            : "Booking request added to queue!"
-        );
-        setBookingRoom(null);
-        setPurpose("");
-        setDescription("");
-        setIsSemesterRecurring(false);
-        setRepeatWeeks(12);
-        setSuggestedRooms([]);
-        router.refresh();
+        return;
       }
+
+      toast.success(
+        res?.autoApproved
+          ? "Booking auto-approved for Faculty!"
+          : res?.sentToAdmin
+          ? `Semester recurring request (${res.createdCount || 1} sessions) sent to Admin!`
+          : "Booking request added to queue!"
+      );
+      setBookingRoom(null);
+      setPurpose("");
+      setDescription("");
+      setIsSemesterRecurring(false);
+      setRepeatWeeks(12);
+      setSuggestedRooms([]);
+      router.refresh();
     } finally {
       setSubmitting(false);
     }
@@ -359,6 +407,23 @@ export function RoomsExplorer({
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
             />
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {CATEGORY_FILTERS.map((cat) => (
+            <button
+              key={cat.value}
+              type="button"
+              onClick={() => setCategoryFilter(cat.value)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition ${
+                categoryFilter === cat.value
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -435,7 +500,10 @@ export function RoomsExplorer({
               <tr className="bg-slate-50 border-b border-slate-200">
                 <th className="text-left p-3 font-bold text-slate-700 w-44">Room</th>
                 {TIMELINE_HOURS.map((hr) => (
-                  <th key={hr} className="p-2 text-center font-semibold text-slate-600 border-l border-slate-200">
+                  <th
+                    key={hr}
+                    className="p-2 text-center font-semibold text-slate-600 border-l border-slate-200"
+                  >
                     {String(hr).padStart(2, "0")}:00
                   </th>
                 ))}
@@ -507,7 +575,12 @@ export function RoomsExplorer({
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-lg font-bold text-slate-900">Room {room.roomNumber}</h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-bold text-slate-900">Room {room.roomNumber}</h3>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                          {room.category || "CLASSROOM"}
+                        </span>
+                      </div>
                       <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
                         <Building2 className="w-3.5 h-3.5 text-slate-400" /> {room.building}
                         <span>•</span>
@@ -541,16 +614,22 @@ export function RoomsExplorer({
                         {room.dayBookings.map((b: any) => {
                           const q = computeQueueDetails(b, room.dayBookings);
                           const label =
-                            b.status === "APPROVED"
-                              ? "Booked"
-                              : `Queue #${q.serialNumber}`;
+                            b.status === "APPROVED" ? "Booked" : `Queue #${q.serialNumber}`;
                           return (
                             <span
                               key={b.id}
                               className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200"
                             >
-                              {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                              {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} • {label}
+                              {new Date(b.startTime).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              -{" "}
+                              {new Date(b.endTime).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}{" "}
+                              • {label}
                             </span>
                           );
                         })}
@@ -620,7 +699,9 @@ export function RoomsExplorer({
               </h3>
               <div className="space-y-2">
                 {getBookingsForDate(detailRoom, selectedDate).length === 0 ? (
-                  <p className="text-xs text-slate-500 py-3">No bookings scheduled for this date. All times are open.</p>
+                  <p className="text-xs text-slate-500 py-3">
+                    No bookings scheduled for this date. All times are open.
+                  </p>
                 ) : (
                   getBookingsForDate(detailRoom, selectedDate).map((b: any) => {
                     const q = computeQueueDetails(b, detailRoom.bookings);
@@ -632,8 +713,15 @@ export function RoomsExplorer({
                       >
                         <div>
                           <p className="font-semibold text-slate-900">
-                            {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
-                            {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{" "}
+                            {new Date(b.startTime).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            -{" "}
+                            {new Date(b.endTime).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
                             <span className="text-slate-400 font-normal">({b.bookingCode})</span>
                           </p>
                           <p className="text-slate-500 mt-0.5">
@@ -829,21 +917,26 @@ export function RoomsExplorer({
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Start Time *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Start Time *
+                      </label>
                       <input
                         type="time"
                         step="60"
                         required
                         value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
+                        onChange={(e) => handleStartTimeChange(e.target.value)}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">End Time *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        End Time *
+                      </label>
                       <input
                         type="time"
                         step="60"
+                        min={startTime || undefined}
                         required
                         value={endTime}
                         onChange={(e) => setEndTime(e.target.value)}
@@ -852,8 +945,16 @@ export function RoomsExplorer({
                     </div>
                   </div>
 
+                  {isCustomTimeInvalid && (
+                    <p className="text-[11px] font-semibold text-rose-600">
+                      Start Time must be earlier than End Time.
+                    </p>
+                  )}
+
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
-                    <span className="font-semibold text-slate-700">Booked / Active Slots on {modalDate}: </span>
+                    <span className="font-semibold text-slate-700">
+                      Booked / Active Slots on {modalDate}:{" "}
+                    </span>
                     {modalDayBookings.filter((b: any) => b.status === "APPROVED").length === 0 ? (
                       <span className="text-slate-500">None yet — pick any start & end time.</span>
                     ) : (
@@ -873,7 +974,9 @@ export function RoomsExplorer({
                                   const [hh, mm] = nextStr.split(":").map(Number);
                                   setStartTime(nextStr);
                                   setEndTime(
-                                    `${String(Math.min(23, hh + 1)).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+                                    `${String(Math.min(23, hh + 1)).padStart(2, "0")}:${String(
+                                      mm
+                                    ).padStart(2, "0")}`
                                   );
                                 }}
                                 className="px-2 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 hover:border-indigo-400 font-medium"
@@ -888,7 +991,9 @@ export function RoomsExplorer({
                                   hour: "2-digit",
                                   minute: "2-digit",
                                 })}{" "}
-                                <span className="text-indigo-600 font-semibold">(Free from {nextStr})</span>
+                                <span className="text-indigo-600 font-semibold">
+                                  (Free from {nextStr})
+                                </span>
                               </button>
                             );
                           })}
@@ -900,26 +1005,36 @@ export function RoomsExplorer({
 
               {selectedSlotCheck?.alreadyRequestedByMe && (
                 <div className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                  You already have an active request/booking for this time window. Other users can still join the queue for this slot.
+                  You already have an active request/booking for this time window. Other users can
+                  still join the queue for this slot.
                 </div>
               )}
 
-              {!selectedSlotCheck?.alreadyRequestedByMe && !selectedSlotCheck?.isApprovedBooked && (selectedSlotCheck?.pendingQueueCount ?? 0) > 0 && (
-                <div className="text-xs font-medium text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
-                  This slot is not approved yet—your request will join the queue at position <strong>#{(selectedSlotCheck?.pendingQueueCount ?? 0) + 1}</strong>.
-                </div>
-              )}
+              {!selectedSlotCheck?.alreadyRequestedByMe &&
+                !selectedSlotCheck?.isApprovedBooked &&
+                (selectedSlotCheck?.pendingQueueCount ?? 0) > 0 && (
+                  <div className="text-xs font-medium text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
+                    This slot is not approved yet—your request will join the queue at position{" "}
+                    <strong>#{(selectedSlotCheck?.pendingQueueCount ?? 0) + 1}</strong>.
+                  </div>
+                )}
 
               {selectedSlotCheck?.isApprovedBooked && selectedSlotCheck?.conflictBooking && (
                 <div className="text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-2">
                   <p>
                     Room {bookingRoom.roomNumber} is already booked from{" "}
                     <strong>
-                      {new Date(selectedSlotCheck.conflictBooking.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(selectedSlotCheck.conflictBooking.startTime).toLocaleTimeString(
+                        [],
+                        { hour: "2-digit", minute: "2-digit" }
+                      )}
                     </strong>{" "}
                     to{" "}
                     <strong>
-                      {new Date(selectedSlotCheck.conflictBooking.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(selectedSlotCheck.conflictBooking.endTime).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
                     </strong>
                     . You can only request starting at or after{" "}
                     <strong>{selectedSlotCheck.nextFreeStart}</strong>.
@@ -931,7 +1046,9 @@ export function RoomsExplorer({
                         const [hh, mm] = selectedSlotCheck.nextFreeStart!.split(":").map(Number);
                         const newEndH = Math.min(23, hh + 1);
                         setStartTime(selectedSlotCheck.nextFreeStart!);
-                        setEndTime(`${String(newEndH).padStart(2, "0")}:${String(mm).padStart(2, "0")}`);
+                        setEndTime(
+                          `${String(newEndH).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+                        );
                       }}
                       className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-800 font-semibold hover:bg-rose-100"
                     >
@@ -1066,6 +1183,7 @@ export function RoomsExplorer({
                   type="submit"
                   disabled={
                     submitting ||
+                    isCustomTimeInvalid ||
                     Boolean(selectedSlotCheck?.isApprovedBooked) ||
                     Boolean(selectedSlotCheck?.alreadyRequestedByMe)
                   }

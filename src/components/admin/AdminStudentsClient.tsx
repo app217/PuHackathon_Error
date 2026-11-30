@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { toggleUserBlockAction } from "@/app/actions/user.actions";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Ban, CheckCircle2, Search, GraduationCap, Briefcase } from "lucide-react";
 
 export function AdminStudentsClient({ users }: { users: any[] }) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"ALL" | "STUDENT" | "FACULTY">("STUDENT");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "BLOCKED">("ALL");
@@ -53,7 +55,8 @@ export function AdminStudentsClient({ users }: { users: any[] }) {
       return;
     }
 
-    toast.success(`${blockTarget.fullName} has been blocked.`);
+    toast.success(` has been blocked.`);
+    router.refresh();
     setBlockTarget(null);
     setReason("");
   }
@@ -68,7 +71,8 @@ export function AdminStudentsClient({ users }: { users: any[] }) {
       return;
     }
 
-    toast.success(`${user.fullName} has been unblocked.`);
+    toast.success(` has been unblocked.`);
+    router.refresh();
   }
 
   return (

@@ -88,7 +88,29 @@ function buildOccurrenceDates(
 export async function createBookingAction(rawInput: any) {
   const user = await requireRole(["STUDENT", "FACULTY"]);
 
-  const roomId = String(rawInput?.roomId || "").trim();
+  
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { isBlocked: true, blockedUntil: true, blockedReason: true },
+  });
+
+  if (dbUser?.isBlocked) {
+    const now = new Date();
+    if (dbUser.blockedUntil && dbUser.blockedUntil <= now) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { isBlocked: false, blockedUntil: null, blockedReason: null },
+      });
+    } else {
+      const untilText = dbUser.blockedUntil
+        ? ` until ${dbUser.blockedUntil.toLocaleString()}`
+        : " permanently";
+      return {
+        error: `Your booking access is banned${untilText}.${dbUser.blockedReason ? ` Reason: ${dbUser.blockedReason}` : ""}`,
+      };
+    }
+  }
+const roomId = String(rawInput?.roomId || "").trim();
   const bookingDate = String(rawInput?.bookingDate || "").trim();
   const startTime = String(rawInput?.startTime || "").trim();
   const endTime = String(rawInput?.endTime || "").trim();
@@ -283,7 +305,29 @@ export async function createBookingAction(rawInput: any) {
 export async function cancelOwnBookingAction(bookingId: string) {
   const user = await requireRole(["STUDENT", "FACULTY"]);
 
-  return await prisma.$transaction(async (tx) => {
+  
+  const dbUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { isBlocked: true, blockedUntil: true, blockedReason: true },
+  });
+
+  if (dbUser?.isBlocked) {
+    const now = new Date();
+    if (dbUser.blockedUntil && dbUser.blockedUntil <= now) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { isBlocked: false, blockedUntil: null, blockedReason: null },
+      });
+    } else {
+      const untilText = dbUser.blockedUntil
+        ? ` until ${dbUser.blockedUntil.toLocaleString()}`
+        : " permanently";
+      return {
+        error: `Your booking access is banned${untilText}.${dbUser.blockedReason ? ` Reason: ${dbUser.blockedReason}` : ""}`,
+      };
+    }
+  }
+return await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({
       where: { id: bookingId },
       include: { room: true },
@@ -298,6 +342,8 @@ export async function cancelOwnBookingAction(bookingId: string) {
     if (booking.endTime <= new Date()) {
       return { error: "Completed bookings cannot be cancelled." };
     }
+
+                const wasApproved = booking.status === "APPROVED";
 
     await tx.booking.update({
       where: { id: bookingId },
@@ -315,7 +361,23 @@ export async function cancelOwnBookingAction(bookingId: string) {
       },
     });
 
-    await notifyQueueShifts(tx, booking.roomId, booking.bookingDate, booking.startTime, booking.endTime, booking.room.roomNumber);
+    if (wasApproved) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          approvedCancelCount: { increment: 1 },
+        },
+      });
+    }
+
+    await notifyQueueShifts(
+      tx,
+      booking.roomId,
+      booking.bookingDate,
+      booking.startTime,
+      booking.endTime,
+      booking.room.roomNumber
+    );
 
     revalidatePath("/user/bookings");
     revalidatePath("/user/rooms");
@@ -328,67 +390,75 @@ export async function cancelOwnBookingAction(bookingId: string) {
 export async function approveBookingAction(bookingId: string) {
   const admin = await requireRole(["ADMIN"]);
 
-  return await prisma.$transaction(
-    async (tx) => {
-      const booking = await tx.booking.findUnique({
-        where: { id: bookingId },
-        include: { room: true, user: true },
-      });
+  return await prisma.$transaction(async (tx) => {
+    const booking = await tx.booking.findUnique({
+      where: { id: bookingId },
+      include: { room: true, user: true },
+    });
 
-      if (!booking) return { error: "Booking not found." };
-      if (booking.status !== "PENDING") return { error: "Only pending bookings can be approved." };
+    if (!booking) return { error: "Booking not found." };
+    if (booking.status !== "PENDING") {
+      return { error: `Booking is already ${booking.status}.` };
+    }
 
-      const otherApproved = await tx.booking.findMany({
-        where: {
-          id: { not: bookingId },
-          roomId: booking.roomId,
-          bookingDate: booking.bookingDate,
-          status: "APPROVED",
-        },
-      });
+    const approvedToday = await tx.booking.findMany({
+      where: {
+        id: { not: booking.id },
+        roomId: booking.roomId,
+        bookingDate: booking.bookingDate,
+        status: "APPROVED",
+      },
+    });
 
-      const conflict = otherApproved.find((b) =>
-        isOverlapping(booking.startTime, booking.endTime, b.startTime, b.endTime, 0)
-      );
+    const hasConflict = approvedToday.some((b) =>
+      isOverlapping(booking.startTime, booking.endTime, b.startTime, b.endTime, 0)
+    );
 
-      if (conflict) {
-        return {
-          error: `Conflict detected with already approved booking ${conflict.bookingCode}.`,
-        };
-      }
+    if (hasConflict) {
+      return {
+        error: `Room ${booking.room.roomNumber} already has an approved booking overlapping this time window.`,
+      };
+    }
 
-      await tx.booking.update({
-        where: { id: bookingId },
-        data: {
-          status: "APPROVED",
-          statusHistory: {
-            create: {
-              changedById: admin.id,
-              oldStatus: "PENDING",
-              newStatus: "APPROVED",
-              reason: "Approved by administrator",
-            },
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        status: "APPROVED",
+        statusHistory: {
+          create: {
+            changedById: admin.id,
+            oldStatus: "PENDING",
+            newStatus: "APPROVED",
+            reason: "Approved by admin",
           },
         },
-      });
+      },
+    });
 
-      await tx.notification.create({
-        data: {
-          userId: booking.userId,
-          title: "Booking Approved!",
-          message: `Your booking ${booking.bookingCode} for Room ${booking.room.roomNumber} has been approved.`,
-          link: "/user/bookings",
-        },
-      });
+    await tx.notification.create({
+      data: {
+        userId: booking.userId,
+        title: "Booking Request Approved",
+        message: `Your booking ${booking.bookingCode} for Room ${booking.room.roomNumber} has been approved.`,
+        link: "/user/bookings",
+      },
+    });
 
-      revalidatePath("/admin/bookings");
-      revalidatePath("/admin/dashboard");
-      revalidatePath("/user/bookings");
-      revalidatePath("/user/rooms");
-      return { success: true };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-  );
+    await notifyQueueShifts(
+      tx,
+      booking.roomId,
+      booking.bookingDate,
+      booking.startTime,
+      booking.endTime,
+      booking.room.roomNumber
+    );
+
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/user/bookings");
+    revalidatePath("/user/rooms");
+    return { success: true };
+  });
 }
 
 export async function rejectOrCancelBookingAction(rawInput: {
@@ -398,11 +468,11 @@ export async function rejectOrCancelBookingAction(rawInput: {
 }) {
   const admin = await requireRole(["ADMIN"]);
   const bookingId = String(rawInput?.bookingId || "").trim();
-  const action = rawInput?.action;
+  const action = rawInput?.action === "CANCELLED" ? "CANCELLED" : "REJECTED";
   const reason = String(rawInput?.reason || "").trim();
 
-  if (!bookingId || !["REJECTED", "CANCELLED"].includes(action) || reason.length < 2) {
-    return { error: "Please provide a valid action and reason." };
+  if (!bookingId || reason.length < 3) {
+    return { error: "Booking ID and valid reason are required." };
   }
 
   return await prisma.$transaction(async (tx) => {
@@ -412,6 +482,9 @@ export async function rejectOrCancelBookingAction(rawInput: {
     });
 
     if (!booking) return { error: "Booking not found." };
+    if (booking.status === "REJECTED" || booking.status === "CANCELLED") {
+      return { error: "Booking is already closed." };
+    }
 
     await tx.booking.update({
       where: { id: bookingId },
@@ -432,13 +505,20 @@ export async function rejectOrCancelBookingAction(rawInput: {
     await tx.notification.create({
       data: {
         userId: booking.userId,
-        title: action === "REJECTED" ? "Booking Request Rejected" : "Emergency Booking Cancellation",
-        message: `Booking ${booking.bookingCode} (Room ${booking.room.roomNumber}) was marked ${action}. Reason: ${reason}`,
+        title: action === "REJECTED" ? "Booking Request Rejected" : "Booking Cancelled by Admin",
+        message: `Your booking ${booking.bookingCode} for Room ${booking.room.roomNumber} was ${action.toLowerCase()}. Reason: ${reason}`,
         link: "/user/bookings",
       },
     });
 
-    await notifyQueueShifts(tx, booking.roomId, booking.bookingDate, booking.startTime, booking.endTime, booking.room.roomNumber);
+    await notifyQueueShifts(
+      tx,
+      booking.roomId,
+      booking.bookingDate,
+      booking.startTime,
+      booking.endTime,
+      booking.room.roomNumber
+    );
 
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/dashboard");
@@ -456,10 +536,10 @@ export async function emergencyShiftBookingAction(rawInput: {
   const admin = await requireRole(["ADMIN"]);
   const bookingId = String(rawInput?.bookingId || "").trim();
   const targetRoomId = String(rawInput?.targetRoomId || "").trim();
-  const reason = String(rawInput?.reason || "Emergency room reassignment").trim();
+  const reason = String(rawInput?.reason || "").trim();
 
-  if (!bookingId || !targetRoomId) {
-    return { error: "Booking ID and target room are required." };
+  if (!bookingId || !targetRoomId || reason.length < 3) {
+    return { error: "Booking, target room, and reason are required." };
   }
 
   return await prisma.$transaction(async (tx) => {
@@ -469,8 +549,12 @@ export async function emergencyShiftBookingAction(rawInput: {
     });
     if (!booking) return { error: "Booking not found." };
 
-    const targetRoom = await tx.room.findUnique({ where: { id: targetRoomId } });
-    if (!targetRoom || targetRoom.isArchived) return { error: "Target room is unavailable." };
+    const targetRoom = await tx.room.findUnique({
+      where: { id: targetRoomId },
+    });
+    if (!targetRoom || targetRoom.isArchived) {
+      return { error: "Target room is unavailable." };
+    }
 
     const targetDayBookings = await tx.booking.findMany({
       where: {
@@ -550,5 +634,36 @@ async function notifyQueueShifts(
         link: "/user/bookings",
       },
     });
+  }
+}
+export async function clearFixedRoutineBookingsAction() {
+  try {
+    await requireRole(["ADMIN"]);
+
+    const fixedBookings = await prisma.booking.findMany({
+      where: { purpose: { startsWith: "[Fixed Class]" } },
+      select: { id: true },
+    });
+
+    const ids = fixedBookings.map((b) => b.id);
+    if (ids.length > 0) {
+      await prisma.$transaction(async (tx) => {
+        await tx.bookingStatusHistory.deleteMany({
+          where: { bookingId: { in: ids } },
+        });
+        await tx.booking.deleteMany({
+          where: { id: { in: ids } },
+        });
+      });
+    }
+
+    revalidatePath("/admin/bookings");
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/user/rooms");
+    revalidatePath("/user/bookings");
+
+    return { success: true, deletedCount: ids.length };
+  } catch (err: any) {
+    return { error: err?.message || "Failed to clear fixed routine bookings." };
   }
 }

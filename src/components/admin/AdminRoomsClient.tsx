@@ -16,6 +16,11 @@ const FEATURE_OPTIONS = [
   "Whiteboard",
 ];
 
+const ROOM_CATEGORIES = [
+  { value: "CLASSROOM", label: "Classroom" },
+  { value: "LAB", label: "Lab" },
+  { value: "SEMINAR", label: "Seminar" },
+] as const;
 const WEEKDAYS = [
   { label: "Sun", value: 0, defaultStart: "15:00", defaultEnd: "17:00" },
   { label: "Mon", value: 1, defaultStart: "10:00", defaultEnd: "11:00" },
@@ -47,6 +52,7 @@ export function AdminRoomsClient({
   const [editingRoom, setEditingRoom] = useState<any | null>(null);
 
   const [roomNumber, setRoomNumber] = useState("");
+  const [category, setCategory] = useState<"CLASSROOM" | "LAB" | "SEMINAR">("CLASSROOM");
   const [building, setBuilding] = useState("");
   const [floor, setFloor] = useState("");
   const [capacity, setCapacity] = useState(40);
@@ -83,6 +89,7 @@ export function AdminRoomsClient({
   function openCreate() {
     setEditingRoom(null);
     setRoomNumber("");
+    setCategory("CLASSROOM");
     setBuilding("");
     setFloor("");
     setCapacity(40);
@@ -102,6 +109,7 @@ export function AdminRoomsClient({
   function openEdit(r: any) {
     setEditingRoom(r);
     setRoomNumber(r.roomNumber);
+    setCategory((["CLASSROOM", "LAB", "SEMINAR"].includes(r.category) ? r.category : "CLASSROOM") as "CLASSROOM" | "LAB" | "SEMINAR");
     setBuilding(r.building);
     setFloor(r.floor);
     setCapacity(r.capacity);
@@ -156,6 +164,7 @@ export function AdminRoomsClient({
     const firstSlot = daySchedules[0] || { startTime: "09:00", endTime: "10:30" };
 
     const payload: any = {
+      category,
       roomNumber,
       building,
       floor,
@@ -234,7 +243,12 @@ export function AdminRoomsClient({
           <tbody className="divide-y divide-slate-100 text-xs">
             {rooms.map((r) => (
               <tr key={r.id} className={r.isArchived ? "bg-slate-50/80 opacity-70" : ""}>
-                <td className="py-3.5 px-4 font-bold text-slate-900">Room {r.roomNumber}</td>
+                <td className="py-3.5 px-4">
+                  <div className="font-bold text-slate-900">Room {r.roomNumber}</div>
+                  <span className="inline-block mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                    {r.category || "CLASSROOM"}
+                  </span>
+                </td>
                 <td className="py-3.5 px-4 text-slate-600">
                   {r.building} • {r.floor}
                 </td>
@@ -293,6 +307,29 @@ export function AdminRoomsClient({
             </div>
 
             <form onSubmit={handleSave} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Room Category *</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {ROOM_CATEGORIES.map((cat) => {
+                    const active = category === cat.value;
+                    return (
+                      <button
+                        type="button"
+                        key={cat.value}
+                        onClick={() => setCategory(cat.value)}
+                        className={`py-2 px-3 rounded-xl text-xs font-semibold border transition ${
+                          active
+                            ? "bg-indigo-600 text-white border-indigo-600"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Room Name / Number *</label>

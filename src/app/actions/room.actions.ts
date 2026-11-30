@@ -28,6 +28,7 @@ export interface FixedClassSchedulePayload {
 
 export interface RoomPayload {
   roomNumber: string;
+  category?: "CLASSROOM" | "LAB" | "SEMINAR" | string;
   building: string;
   floor: string;
   capacity: number | string;
@@ -109,6 +110,8 @@ export async function createRoomAction(rawInput: RoomPayload) {
     const admin = await requireRole(["ADMIN"]);
 
     const roomNumber = String(rawInput?.roomNumber ?? "").trim();
+    const rawCategory = String(rawInput?.category ?? "CLASSROOM").trim().toUpperCase();
+    const category = ["CLASSROOM", "LAB", "SEMINAR"].includes(rawCategory) ? rawCategory : "CLASSROOM";
     const building = String(rawInput?.building ?? "").trim();
     const floor = String(rawInput?.floor ?? "").trim();
     const capacity = Number(rawInput?.capacity);
@@ -168,6 +171,7 @@ export async function createRoomAction(rawInput: RoomPayload) {
       const createdRoom = await tx.room.create({
         data: {
           roomNumber,
+          category,
           building,
           floor,
           capacity: Math.floor(capacity),
@@ -182,9 +186,11 @@ export async function createRoomAction(rawInput: RoomPayload) {
 
       if (occurrences.length > 0) {
         let baseCount = await tx.booking.count();
-        for (const occ of occurrences) {
+        const batchTag = crypto.randomBytes(2).toString("hex").toUpperCase();
+        for (let i = 0; i < occurrences.length; i++) {
+          const occ = occurrences[i];
           baseCount += 1;
-          const bookingCode = `BK-${new Date().getFullYear()}-${String(baseCount).padStart(4, "0")}`;
+          const bookingCode = `BK-${new Date().getFullYear()}-${String(baseCount).padStart(4, "0")}-${batchTag}${i + 1}`;
           await tx.booking.create({
             data: {
               bookingCode,
@@ -237,6 +243,8 @@ export async function updateRoomAction(roomId: string, rawInput: RoomPayload) {
     if (!id) return { error: "Room ID is required." };
 
     const roomNumber = String(rawInput?.roomNumber ?? "").trim();
+    const rawCategory = String(rawInput?.category ?? "CLASSROOM").trim().toUpperCase();
+    const category = ["CLASSROOM", "LAB", "SEMINAR"].includes(rawCategory) ? rawCategory : "CLASSROOM";
     const building = String(rawInput?.building ?? "").trim();
     const floor = String(rawInput?.floor ?? "").trim();
     const capacity = Number(rawInput?.capacity);
@@ -263,6 +271,7 @@ export async function updateRoomAction(roomId: string, rawInput: RoomPayload) {
         where: { id },
         data: {
           roomNumber,
+          category,
           building,
           floor,
           capacity: Math.floor(capacity),

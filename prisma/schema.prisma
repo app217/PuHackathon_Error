@@ -1,4 +1,4 @@
-﻿generator client {
+generator client {
   provider = "prisma-client-js"
 }
 
@@ -8,7 +8,7 @@ datasource db {
 }
 
 enum Role {
- STUDENT
+  STUDENT
   FACULTY
   STAFF
   ADMIN
@@ -22,46 +22,61 @@ enum BookingStatus {
 }
 
 model User {
-  id            String   @id @default(cuid())
-  studentId     String?  @unique // Required for STUDENT, null for FACULTY/ADMIN
-  fullName      String
-  department    String
-  email         String   @unique
-  passwordHash  String
-  role          Role     @default(STUDENT)
-  isBlocked     Boolean  @default(false)
+  id                  String    @id @default(cuid())
+  studentId           String?   @unique
+  fullName            String
+  department          String
+  email               String    @unique
+  passwordHash        String
+  role                Role      @default(STUDENT)
+  isBlocked           Boolean   @default(false)
   blockedUntil        DateTime?
-  approvedCancelCount Int      @default(0)
-  noShowCount   Int      @default(0)
-  blockedReason String?
-  emailVerified DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  approvedCancelCount Int       @default(0)
+  noShowCount         Int       @default(0)
+  blockedReason       String?
+  emailVerified       DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  bookings      Booking[]
-  notifications Notification[]
-  statusChanges BookingStatusHistory[]
-  actionTokens  AccountActionToken[]
+  bookings            Booking[]
+  notifications       Notification[]
+  statusChanges       BookingStatusHistory[]
+  actionTokens        AccountActionToken[]
 
   @@index([role])
   @@index([department])
 }
 
-model Room {
+model AccountActionToken {
   id          String   @id @default(cuid())
-  roomNumber  String   @unique
-  category    String   @default("CLASSROOM")
-  building    String
-  floor       String
-  capacity    Int
-  bufferMinutes Int      @default(15)
-  description String?
-  isArchived  Boolean  @default(false) // Soft-delete if booking history exists
+  userId      String?
+  purpose     String
+  token       String   @unique
+  newEmail    String?
+  newPassHash String?
+  expiresAt   DateTime
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 
-  features    RoomFeature[]
-  bookings    Booking[]
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model Room {
+  id            String   @id @default(cuid())
+  roomNumber    String   @unique
+  category      String   @default("CLASSROOM")
+  building      String
+  floor         String
+  capacity      Int
+  bufferMinutes Int      @default(15)
+  description   String?
+  isArchived    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  features      RoomFeature[]
+  bookings      Booking[]
 
   @@index([building, isArchived])
 }
@@ -69,7 +84,7 @@ model Room {
 model RoomFeature {
   id     String @id @default(cuid())
   roomId String
-  name   String // e.g., "AC", "Non-AC", "Projector", "Smart Board", "Computer Lab", "Multimedia System", "Laboratory", "Whiteboard"
+  name   String
   room   Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
 
   @@unique([roomId, name])
@@ -77,16 +92,16 @@ model RoomFeature {
 
 model Booking {
   id               String        @id @default(cuid())
-  bookingCode      String        @unique // e.g., "BK-2026-0001"
+  bookingCode      String        @unique
   userId           String
   roomId           String
   bookingDate      DateTime      @db.Date
-  startTime        DateTime      // Full ISO timestamp combining bookingDate + start time
-  endTime          DateTime      // Full ISO timestamp combining bookingDate + end time
+  startTime        DateTime
+  endTime          DateTime
   purpose          String
   description      String?
   status           BookingStatus @default(PENDING)
-    checkedInAt      DateTime?
+  checkedInAt      DateTime?
   recurringGroupId String?
   adminFeedback    String?
   createdAt        DateTime      @default(now())
@@ -103,16 +118,16 @@ model Booking {
 }
 
 model BookingStatusHistory {
-  id          String        @id @default(cuid())
+  id          String         @id @default(cuid())
   bookingId   String
   changedById String
   oldStatus   BookingStatus?
   newStatus   BookingStatus
   reason      String?
-  createdAt   DateTime      @default(now())
+  createdAt   DateTime       @default(now())
 
-  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  changedBy   User          @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  booking     Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  changedBy   User           @relation(fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([bookingId])
 }
@@ -129,18 +144,4 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
-}
-model AccountActionToken {
-  id           String   @id @default(cuid())
-  userId       String
-  purpose      String   // "SETUP_PASSWORD" | "ADMIN_CREDENTIAL_OTP"
-  token        String   @unique
-  newEmail     String?
-  newPassHash  String?
-  expiresAt    DateTime
-  createdAt    DateTime @default(now())
-
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, purpose])
 }

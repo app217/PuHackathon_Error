@@ -1,0 +1,220 @@
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { UserPlus, Shield, Ban, CheckCircle2 } from "lucide-react";
+import { createStaffAction, toggleStaffStatusAction } from "@/app/actions/user.actions";
+
+interface StaffMember {
+  id: string;
+  fullName: string;
+  email: string;
+  department: string;
+  role: string;
+  isBlocked: boolean;
+  createdAt: Date | string;
+}
+
+export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
+  const router = useRouter();
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [department, setDepartment] = useState("");
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function handleCreateStaff(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+
+    const res = await createStaffAction({
+      fullName,
+      email,
+      department,
+      password,
+    });
+
+    setSubmitting(false);
+
+    if (res?.error) {
+      toast.error(res.error);
+      return;
+    }
+
+    toast.success("New Staff (Sub-Admin) account created successfully.");
+    setFullName("");
+    setEmail("");
+    setDepartment("");
+    setPassword("");
+    router.refresh();
+  }
+
+  async function handleToggleBlock(member: StaffMember) {
+    setBusyId(member.id);
+    const res = await toggleStaffStatusAction(member.id, !member.isBlocked);
+    setBusyId(null);
+
+    if (res?.error) {
+      toast.error(res.error);
+      return;
+    }
+
+    toast.success(
+      !member.isBlocked ? `${member.fullName} suspended.` : `${member.fullName} reactivated.`
+    );
+    router.refresh();
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Add New Staff Form */}
+      <div className="lg:col-span-1 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm h-fit">
+        <div className="flex items-center gap-2.5 mb-4">
+          <div className="w-9 h-9 rounded-xl bg-[#0B2545] text-white flex items-center justify-center">
+            <UserPlus className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Add New Staff</h2>
+            <p className="text-[11px] text-slate-500">Sub-admin for bookings &amp; user moderation</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleCreateStaff} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input
+              type="text"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="e.g. Md. Rafiqul Islam"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">University Email</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="staff.name@pu.edu.bd"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Department / Office</label>
+            <input
+              type="text"
+              required
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder="e.g. Registrar / Room Operations"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Initial Password</label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#A4161A] hover:bg-[#861115] text-white text-xs font-semibold transition disabled:opacity-60 cursor-pointer"
+          >
+            {submitting ? "Creating Staff..." : "Create Staff Account"}
+          </button>
+        </form>
+      </div>
+
+      {/* Staff List Table */}
+      <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-[#0B2545]" />
+            <h2 className="text-sm font-bold text-slate-900">
+              Active &amp; Registered Staff ({staffList.length})
+            </h2>
+          </div>
+        </div>
+
+        {staffList.length === 0 ? (
+          <p className="p-8 text-center text-xs text-slate-500">
+            No staff accounts created yet. Use the form on the left to add a sub-admin.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Staff Member</th>
+                  <th className="py-3 px-4">Department</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {staffList.map((member) => (
+                  <tr key={member.id} className="hover:bg-slate-50/60">
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-slate-900">{member.fullName}</p>
+                      <p className="text-[11px] text-slate-500">{member.email}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-700">{member.department}</td>
+                    <td className="py-3 px-4">
+                      {member.isBlocked ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700">
+                          Suspended
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
+                          Active
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        disabled={busyId === member.id}
+                        onClick={() => handleToggleBlock(member)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition disabled:opacity-50 cursor-pointer ${
+                          member.isBlocked
+                            ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "bg-rose-50 text-rose-700 hover:bg-rose-100"
+                        }`}
+                      >
+                        {member.isBlocked ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Activate
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-3.5 h-3.5" /> Suspend
+                          </>
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { computeQueueDetails } from "@/lib/booking-engine";
 import { MyBookingsClient } from "@/components/bookings/MyBookingsClient";
@@ -31,7 +31,7 @@ export default async function MyBookingsPage() {
           Track queue serial numbers, view admin feedback, or cancel upcoming requests
         </p>
       </div>
-      <MyBookingsClient bookings={enriched} />
+      <MyBookingsClient bookings={enriched} userRole={user.role} />
     </div>
   );
 }

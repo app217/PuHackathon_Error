@@ -1,8 +1,8 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export default async function AdminFacultyPage() {
-  await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN", "STAFF"]);
   const faculty = await prisma.user.findMany({
     where: { role: "FACULTY" },
     orderBy: { fullName: "asc" },
@@ -48,3 +48,5 @@ export default async function AdminFacultyPage() {
     </div>
   );
 }
+
+

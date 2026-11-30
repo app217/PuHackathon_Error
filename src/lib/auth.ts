@@ -5,7 +5,7 @@ import { z } from "zod";
 import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
 
-export type AppRole = "STUDENT" | "FACULTY" | "ADMIN";
+export type AppRole = "STUDENT" | "FACULTY" | "STAFF" | "ADMIN";
 
 export interface SessionUser {
   id: string;
@@ -46,10 +46,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const user = await prisma.user.findFirst({
           where: {
-            OR: [
-              { email: normalizedEmail },
-              { studentId: rawId },
-            ],
+            OR: [{ email: normalizedEmail }, { studentId: rawId }],
           },
         });
 
@@ -84,7 +81,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (token?.id) {
         const dbUser = await prisma.user.findUnique({
           where: { id: String(token.id) },
-          select: { isBlocked: true, role: true, department: true, studentId: true, email: true, fullName: true },
+          select: {
+            isBlocked: true,
+            role: true,
+            department: true,
+            studentId: true,
+            email: true,
+            fullName: true,
+          },
         });
         if (!dbUser || dbUser.isBlocked) {
           token.isBlocked = true;
@@ -136,10 +140,16 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
 export async function requireRole(allowedRoles: AppRole[]): Promise<SessionUser> {
   const user = await getCurrentUser();
   if (!user) {
+    if (allowedRoles.includes("ADMIN") || allowedRoles.includes("STAFF")) {
+      redirect("/admin/login");
+    }
     redirect("/login");
   }
   if (!allowedRoles.includes(user.role)) {
-    redirect(user.role === "ADMIN" ? "/admin/dashboard" : "/user/dashboard");
+    if (user.role === "ADMIN" || user.role === "STAFF") {
+      redirect("/admin/dashboard");
+    }
+    redirect("/user/dashboard");
   }
   return user;
 }

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ const ROOM_CATEGORIES = [
   { value: "LAB", label: "Lab" },
   { value: "SEMINAR", label: "Seminar" },
 ] as const;
+
 const WEEKDAYS = [
   { label: "Sun", value: 0, defaultStart: "15:00", defaultEnd: "17:00" },
   { label: "Mon", value: 1, defaultStart: "10:00", defaultEnd: "11:00" },
@@ -41,10 +42,12 @@ export function AdminRoomsClient({
   rooms,
   facultyList = [],
   savedSemesters = ["Fall 2026", "Spring 2027"],
+  canManageRooms = true,
 }: {
   rooms: any[];
   facultyList?: FacultyOption[];
   savedSemesters?: string[];
+  canManageRooms?: boolean;
 }) {
   const [semesterOptions, setSemesterOptions] = useState<string[]>(savedSemesters);
 
@@ -87,6 +90,7 @@ export function AdminRoomsClient({
   const [saving, setSaving] = useState(false);
 
   function openCreate() {
+    if (!canManageRooms) return;
     setEditingRoom(null);
     setRoomNumber("");
     setCategory("CLASSROOM");
@@ -107,6 +111,7 @@ export function AdminRoomsClient({
   }
 
   function openEdit(r: any) {
+    if (!canManageRooms) return;
     setEditingRoom(r);
     setRoomNumber(r.roomNumber);
     setCategory((["CLASSROOM", "LAB", "SEMINAR"].includes(r.category) ? r.category : "CLASSROOM") as "CLASSROOM" | "LAB" | "SEMINAR");
@@ -144,6 +149,10 @@ export function AdminRoomsClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!canManageRooms) {
+      toast.error("Only Admin can create or update rooms.");
+      return;
+    }
     setSaving(true);
 
     const trimmedSemester = semesterName.trim();
@@ -194,13 +203,13 @@ export function AdminRoomsClient({
       : await createRoomAction(payload);
 
     setSaving(false);
-    if (res.error) {
+    if (res?.error) {
       toast.error(res.error);
     } else {
       toast.success(
         editingRoom
           ? "Room updated."
-          : res.fixedSlotsCreated
+          : res?.fixedSlotsCreated
           ? `Room created with ${res.fixedSlotsCreated} fixed recurring class slots!`
           : "New room created."
       );
@@ -209,23 +218,37 @@ export function AdminRoomsClient({
   }
 
   async function handleDelete(room: any) {
+    if (!canManageRooms) {
+      toast.error("Only Admin can delete rooms.");
+      return;
+    }
     if (!confirm(`Permanently delete Room ${room.roomNumber}? This will also remove its associated bookings.`)) {
       return;
     }
     const res: any = await deleteRoomAction(room.id);
-    if (res.error) toast.error(res.error);
+    if (res?.error) toast.error(res.error);
     else toast.success(`Room ${room.roomNumber} permanently deleted.`);
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-        >
-          <Plus className="w-4 h-4" /> Add New Room
-        </button>
+      <div className="flex items-center justify-between gap-3">
+        {!canManageRooms ? (
+          <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+            Staff accounts have view-only access to rooms. Room creation, editing, and deletion are restricted to Admin.
+          </p>
+        ) : (
+          <div />
+        )}
+
+        {canManageRooms && (
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0B2545] hover:bg-[#081b33] text-white text-xs font-semibold transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add New Room
+          </button>
+        )}
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
@@ -233,11 +256,11 @@ export function AdminRoomsClient({
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
               <th className="py-3.5 px-4">Room</th>
-              <th className="py-3.5 px-4">Building & Floor</th>
+              <th className="py-3.5 px-4">Building &amp; Floor</th>
               <th className="py-3.5 px-4">Seats</th>
               <th className="py-3.5 px-4">Facilities</th>
               <th className="py-3.5 px-4">State</th>
-              <th className="py-3.5 px-4 text-right">Actions</th>
+              {canManageRooms && <th className="py-3.5 px-4 text-right">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
@@ -250,7 +273,7 @@ export function AdminRoomsClient({
                   </span>
                 </td>
                 <td className="py-3.5 px-4 text-slate-600">
-                  {r.building} • {r.floor}
+                  {r.building} &bull; {r.floor}
                 </td>
                 <td className="py-3.5 px-4 font-semibold text-slate-700">{r.capacity}</td>
                 <td className="py-3.5 px-4">
@@ -274,27 +297,29 @@ export function AdminRoomsClient({
                     {r.isArchived ? "Archived" : "Active"}
                   </span>
                 </td>
-                <td className="py-3.5 px-4 text-right space-x-1.5">
-                  <button
-                    onClick={() => openEdit(r)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold"
-                  >
-                    <Pencil className="w-3.5 h-3.5" /> Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(r)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
-                </td>
+                {canManageRooms && (
+                  <td className="py-3.5 px-4 text-right space-x-1.5">
+                    <button
+                      onClick={() => openEdit(r)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(r)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {modalOpen && (
+      {canManageRooms && modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
@@ -382,7 +407,7 @@ export function AdminRoomsClient({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Room Features & Facilities *
+                  Room Features &amp; Facilities *
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {FEATURE_OPTIONS.map((feat) => {
@@ -540,7 +565,6 @@ export function AdminRoomsClient({
                         </div>
                       </div>
 
-                      {/* Per-Weekday Start & End Time rows */}
                       {fixedDays.length > 0 && (
                         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-2.5">
                           <span className="block text-[11px] font-bold text-slate-700">

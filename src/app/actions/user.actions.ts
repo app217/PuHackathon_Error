@@ -1,6 +1,7 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
+import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 
@@ -9,7 +10,7 @@ export async function toggleUserBlockAction(
   blocked: boolean,
   reason?: string
 ) {
-  const admin = await requireRole(["ADMIN"]);
+  const actor = await requireRole(["ADMIN", "STAFF"]);
   const targetId = String(userId || "").trim();
   const cleanReason = String(reason || "").trim();
 
@@ -21,8 +22,8 @@ export async function toggleUserBlockAction(
   if (!target) {
     return { error: "User not found." };
   }
-  if (target.id === admin.id || target.role === "ADMIN") {
-    return { error: "Admin accounts cannot be blocked." };
+  if (target.id === actor.id || target.role === "ADMIN" || target.role === "STAFF") {
+    return { error: "Admin and Staff accounts cannot be blocked here." };
   }
 
   await prisma.user.update({
@@ -64,7 +65,7 @@ export async function banUserAction(rawInput: {
   durationHours?: number;
   reason: string;
 }) {
-  const admin = await requireRole(["ADMIN"]);
+  const actor = await requireRole(["ADMIN", "STAFF"]);
   const userId = String(rawInput?.userId || "").trim();
   const reason = String(rawInput?.reason || "").trim();
   const banType = rawInput?.banType === "PERMANENT" ? "PERMANENT" : "TEMPORARY";
@@ -75,8 +76,8 @@ export async function banUserAction(rawInput: {
 
   const target = await prisma.user.findUnique({ where: { id: userId } });
   if (!target) return { error: "User not found." };
-  if (target.id === admin.id || target.role === "ADMIN") {
-    return { error: "Admin accounts cannot be banned." };
+  if (target.id === actor.id || target.role === "ADMIN" || target.role === "STAFF") {
+    return { error: "Admin and Staff accounts cannot be banned here." };
   }
 
   const blockedUntil =
@@ -114,7 +115,7 @@ export async function banUserAction(rawInput: {
 }
 
 export async function unbanUserAction(userId: string) {
-  await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN", "STAFF"]);
   if (!userId) return { error: "User is required." };
 
   await prisma.user.update({
@@ -139,5 +140,77 @@ export async function unbanUserAction(userId: string) {
   revalidatePath("/admin/students");
   revalidatePath("/admin/faculty");
   revalidatePath("/user/rooms");
+  return { success: true };
+}
+
+export async function createStaffAction(rawInput: {
+  fullName: string;
+  email: string;
+  department: string;
+  password: string;
+}) {
+  await requireRole(["ADMIN"]);
+
+  const fullName = String(rawInput?.fullName || "").trim();
+  const email = String(rawInput?.email || "").trim().toLowerCase();
+  const department = String(rawInput?.department || "").trim();
+  const password = String(rawInput?.password || "");
+
+  if (fullName.length < 2) {
+    return { error: "Full name must be at least 2 characters." };
+  }
+  if (!email || !email.includes("@")) {
+    return { error: "Valid university email is required." };
+  }
+  if (!department) {
+    return { error: "Department / Office is required." };
+  }
+  if (password.length < 6) {
+    return { error: "Password must be at least 6 characters." };
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    return { error: "An account with this email already exists." };
+  }
+
+  const passwordHash = await argon2.hash(password);
+
+  await prisma.user.create({
+    data: {
+      fullName,
+      email,
+      department,
+      passwordHash,
+      role: "STAFF",
+      isBlocked: false,
+    },
+  });
+
+  revalidatePath("/admin/staff");
+  return { success: true };
+}
+
+export async function toggleStaffStatusAction(staffId: string, blocked: boolean) {
+  const admin = await requireRole(["ADMIN"]);
+  const id = String(staffId || "").trim();
+  if (!id) return { error: "Staff ID is required." };
+  if (id === admin.id) return { error: "Cannot change your own status." };
+
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target || target.role !== "STAFF") {
+    return { error: "Staff account not found." };
+  }
+
+  await prisma.user.update({
+    where: { id },
+    data: {
+      isBlocked: blocked,
+      blockedUntil: null,
+      blockedReason: blocked ? "Suspended by primary administrator" : null,
+    },
+  });
+
+  revalidatePath("/admin/staff");
   return { success: true };
 }

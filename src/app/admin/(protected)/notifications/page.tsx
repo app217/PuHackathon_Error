@@ -1,8 +1,8 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export default async function AdminNotificationsPage() {
-  const user = await requireRole(["ADMIN"]);
+  const user = await requireRole(["ADMIN", "STAFF"]);
   const notifications = await prisma.notification.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
@@ -30,3 +30,5 @@ export default async function AdminNotificationsPage() {
     </div>
   );
 }
+
+

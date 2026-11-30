@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -61,13 +61,13 @@ const QUICK_SLOTS = [
 ];
 
 const WEEKDAYS = [
-  { label: "Sun", value: 0 },
-  { label: "Mon", value: 1 },
-  { label: "Tue", value: 2 },
-  { label: "Wed", value: 3 },
-  { label: "Thu", value: 4 },
-  { label: "Fri", value: 5 },
-  { label: "Sat", value: 6 },
+  { label: "Sun", value: 0, defaultStart: "15:00", defaultEnd: "17:00" },
+  { label: "Mon", value: 1, defaultStart: "10:00", defaultEnd: "11:00" },
+  { label: "Tue", value: 2, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Wed", value: 3, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Thu", value: 4, defaultStart: "11:00", defaultEnd: "12:30" },
+  { label: "Fri", value: 5, defaultStart: "09:00", defaultEnd: "10:30" },
+  { label: "Sat", value: 6, defaultStart: "09:00", defaultEnd: "10:30" },
 ];
 
 const TIMELINE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
@@ -108,6 +108,15 @@ export function RoomsExplorer({
   const [isSemesterRecurring, setIsSemesterRecurring] = useState(false);
   const [repeatWeeks, setRepeatWeeks] = useState<number>(12);
   const [repeatDaysOfWeek, setRepeatDaysOfWeek] = useState<number[]>([6, 1, 4]); // Sat, Mon, Thu
+  const [dayTimeMap, setDayTimeMap] = useState<Record<number, { startTime: string; endTime: string }>>({
+    0: { startTime: "15:00", endTime: "17:00" },
+    1: { startTime: "10:00", endTime: "11:00" },
+    2: { startTime: "09:00", endTime: "10:30" },
+    3: { startTime: "09:00", endTime: "10:30" },
+    4: { startTime: "11:00", endTime: "12:30" },
+    5: { startTime: "09:00", endTime: "10:30" },
+    6: { startTime: "09:00", endTime: "10:30" },
+  });
 
   const [purpose, setPurpose] = useState("");
   const [description, setDescription] = useState("");
@@ -302,6 +311,17 @@ export function RoomsExplorer({
     );
   }
 
+  function updateDayTime(dayVal: number, field: "startTime" | "endTime", val: string) {
+    setDayTimeMap((prev) => ({
+      ...prev,
+      [dayVal]: {
+        startTime: prev[dayVal]?.startTime || "09:00",
+        endTime: prev[dayVal]?.endTime || "10:30",
+        [field]: val,
+      },
+    }));
+  }
+
   async function handleBookingSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!bookingRoom) return;
@@ -332,6 +352,14 @@ export function RoomsExplorer({
         isSemesterRecurring: currentUserRole === "FACULTY" ? isSemesterRecurring : false,
         repeatWeeks: currentUserRole === "FACULTY" && isSemesterRecurring ? repeatWeeks : 1,
         repeatDaysOfWeek: currentUserRole === "FACULTY" && isSemesterRecurring ? repeatDaysOfWeek : [],
+        daySchedules:
+          currentUserRole === "FACULTY" && isSemesterRecurring
+            ? repeatDaysOfWeek.map((d) => ({
+                dayOfWeek: d,
+                startTime: dayTimeMap[d]?.startTime || startTime,
+                endTime: dayTimeMap[d]?.endTime || endTime,
+              }))
+            : [],
       });
 
       if (res?.error) {
@@ -515,7 +543,7 @@ export function RoomsExplorer({
                   <td className="p-3 font-semibold text-slate-900">
                     <div>Room {room.roomNumber}</div>
                     <div className="text-[11px] font-normal text-slate-500">
-                      {room.building} • {room.capacity} seats
+                      {room.building} â€¢ {room.capacity} seats
                     </div>
                   </td>
                   {TIMELINE_HOURS.map((hr) => {
@@ -583,7 +611,7 @@ export function RoomsExplorer({
                       </div>
                       <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-1">
                         <Building2 className="w-3.5 h-3.5 text-slate-400" /> {room.building}
-                        <span>•</span>
+                        <span>â€¢</span>
                         <Layers className="w-3.5 h-3.5 text-slate-400" /> {room.floor}
                       </p>
                     </div>
@@ -629,7 +657,7 @@ export function RoomsExplorer({
                                 hour: "2-digit",
                                 minute: "2-digit",
                               })}{" "}
-                              • {label}
+                              â€¢ {label}
                             </span>
                           );
                         })}
@@ -674,7 +702,7 @@ export function RoomsExplorer({
               <div>
                 <h2 className="text-xl font-bold text-slate-900">Room {detailRoom.roomNumber}</h2>
                 <p className="text-xs text-slate-500">
-                  {detailRoom.building} • {detailRoom.floor} • Capacity: {detailRoom.capacity} Seats
+                  {detailRoom.building} â€¢ {detailRoom.floor} â€¢ Capacity: {detailRoom.capacity} Seats
                 </p>
               </div>
               <button
@@ -779,7 +807,7 @@ export function RoomsExplorer({
                   Book Room {bookingRoom.roomNumber}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {bookingRoom.building} • {bookingRoom.capacity} Seats
+                  {bookingRoom.building} â€¢ {bookingRoom.capacity} Seats
                 </p>
               </div>
               <button
@@ -956,7 +984,7 @@ export function RoomsExplorer({
                       Booked / Active Slots on {modalDate}:{" "}
                     </span>
                     {modalDayBookings.filter((b: any) => b.status === "APPROVED").length === 0 ? (
-                      <span className="text-slate-500">None yet — pick any start & end time.</span>
+                      <span className="text-slate-500">None yet â€” pick any start & end time.</span>
                     ) : (
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {modalDayBookings
@@ -1014,7 +1042,7 @@ export function RoomsExplorer({
                 !selectedSlotCheck?.isApprovedBooked &&
                 (selectedSlotCheck?.pendingQueueCount ?? 0) > 0 && (
                   <div className="text-xs font-medium text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
-                    This slot is not approved yet—your request will join the queue at position{" "}
+                    This slot is not approved yetâ€”your request will join the queue at position{" "}
                     <strong>#{(selectedSlotCheck?.pendingQueueCount ?? 0) + 1}</strong>.
                   </div>
                 )}
@@ -1135,6 +1163,40 @@ export function RoomsExplorer({
                         </div>
                       </div>
 
+                      {repeatDaysOfWeek.length > 0 && (
+                        <div className="space-y-2 rounded-xl border border-indigo-200 bg-white p-2.5">
+                          <span className="block text-[11px] font-bold text-slate-800">
+                            Time Slot Per Selected Day
+                          </span>
+                          {WEEKDAYS.filter((d) => repeatDaysOfWeek.includes(d.value)).map((day) => {
+                            const slot = dayTimeMap[day.value] || {
+                              startTime: day.defaultStart,
+                              endTime: day.defaultEnd,
+                            };
+                            return (
+                              <div
+                                key={day.value}
+                                className="grid grid-cols-12 items-center gap-2 text-xs"
+                              >
+                                <span className="col-span-3 font-bold text-slate-800">{day.label}</span>
+                                <input
+                                  type="time"
+                                  value={slot.startTime}
+                                  onChange={(e) => updateDayTime(day.value, "startTime", e.target.value)}
+                                  className="col-span-4 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
+                                />
+                                <input
+                                  type="time"
+                                  value={slot.endTime}
+                                  onChange={(e) => updateDayTime(day.value, "endTime", e.target.value)}
+                                  className="col-span-5 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-slate-50"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           Duration (Weeks)
@@ -1207,3 +1269,4 @@ export function RoomsExplorer({
     </div>
   );
 }
+

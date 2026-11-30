@@ -1,9 +1,9 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ProfileFormClient } from "@/components/profile/ProfileFormClient";
 
 export default async function AdminProfilePage() {
-  const sessionUser = await requireRole(["ADMIN"]);
+  const sessionUser = await requireRole(["ADMIN", "STAFF"]);
   const dbUser = await prisma.user.findUnique({ where: { id: sessionUser.id } });
 
   return (
@@ -16,3 +16,5 @@ export default async function AdminProfilePage() {
     </div>
   );
 }
+
+

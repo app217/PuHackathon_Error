@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
@@ -131,7 +131,7 @@ const roomId = String(rawInput?.roomId || "").trim();
   }
 
   const occurrences = isSemesterRecurring
-    ? buildOccurrenceDates(bookingDate, startTime, endTime, repeatWeeks, repeatDaysOfWeek)
+    ? buildOccurrenceDates(bookingDate, startTime, endTime, repeatWeeks, repeatDaysOfWeek, rawInput?.daySchedules)
     : (() => {
         const s = new Date(`${bookingDate}T${startTime}:00`);
         const e = new Date(`${bookingDate}T${endTime}:00`);
@@ -388,7 +388,7 @@ return await prisma.$transaction(async (tx) => {
 }
 
 export async function approveBookingAction(bookingId: string) {
-  const admin = await requireRole(["ADMIN"]);
+  const actor = await requireRole(["ADMIN", "STAFF"]);
 
   return await prisma.$transaction(async (tx) => {
     const booking = await tx.booking.findUnique({
@@ -426,7 +426,7 @@ export async function approveBookingAction(bookingId: string) {
         status: "APPROVED",
         statusHistory: {
           create: {
-            changedById: admin.id,
+            changedById: actor.id,
             oldStatus: "PENDING",
             newStatus: "APPROVED",
             reason: "Approved by admin",
@@ -466,7 +466,7 @@ export async function rejectOrCancelBookingAction(rawInput: {
   action: "REJECTED" | "CANCELLED";
   reason: string;
 }) {
-  const admin = await requireRole(["ADMIN"]);
+  const actor = await requireRole(["ADMIN", "STAFF"]);
   const bookingId = String(rawInput?.bookingId || "").trim();
   const action = rawInput?.action === "CANCELLED" ? "CANCELLED" : "REJECTED";
   const reason = String(rawInput?.reason || "").trim();
@@ -493,7 +493,7 @@ export async function rejectOrCancelBookingAction(rawInput: {
         adminFeedback: reason,
         statusHistory: {
           create: {
-            changedById: admin.id,
+            changedById: actor.id,
             oldStatus: booking.status,
             newStatus: action,
             reason,
@@ -533,7 +533,7 @@ export async function emergencyShiftBookingAction(rawInput: {
   targetRoomId: string;
   reason: string;
 }) {
-  const admin = await requireRole(["ADMIN"]);
+  const actor = await requireRole(["ADMIN", "STAFF"]);
   const bookingId = String(rawInput?.bookingId || "").trim();
   const targetRoomId = String(rawInput?.targetRoomId || "").trim();
   const reason = String(rawInput?.reason || "").trim();
@@ -581,7 +581,7 @@ export async function emergencyShiftBookingAction(rawInput: {
         adminFeedback: `Shifted from Room ${oldRoomNumber} to Room ${targetRoom.roomNumber}: ${reason}`,
         statusHistory: {
           create: {
-            changedById: admin.id,
+            changedById: actor.id,
             oldStatus: booking.status,
             newStatus: booking.status,
             reason: `Emergency shift from Room ${oldRoomNumber} to Room ${targetRoom.roomNumber} (${reason})`,
@@ -667,3 +667,4 @@ export async function clearFixedRoutineBookingsAction() {
     return { error: err?.message || "Failed to clear fixed routine bookings." };
   }
 }
+

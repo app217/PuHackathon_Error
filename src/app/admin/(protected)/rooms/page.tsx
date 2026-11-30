@@ -1,11 +1,12 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AdminRoomsClient } from "@/components/admin/AdminRoomsClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminRoomsPage() {
-  await requireRole(["ADMIN"]);
+  const user = await requireRole(["ADMIN", "STAFF"]);
+  const canManageRooms = user.role === "ADMIN";
 
   const [rooms, facultyUsers, fixedBookings] = await Promise.all([
     prisma.room
@@ -47,7 +48,9 @@ export default async function AdminRoomsPage() {
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Manage Rooms</h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Add new rooms, update room capacities and amenities, or configure fixed semester class routines
+          {canManageRooms
+            ? "Add new rooms, update room capacities and amenities, or configure fixed semester class routines"
+            : "View rooms, seating capacity, and assigned facilities (Read-only for Staff)"}
         </p>
       </div>
 
@@ -55,6 +58,7 @@ export default async function AdminRoomsPage() {
         rooms={rooms}
         facultyList={facultyUsers}
         savedSemesters={Array.from(semesterSet)}
+        canManageRooms={canManageRooms}
       />
     </div>
   );

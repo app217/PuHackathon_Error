@@ -1,10 +1,10 @@
-import { prisma } from "@/lib/prisma";
+﻿import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { computeQueueDetails } from "@/lib/booking-engine";
 import { AdminBookingsClient } from "@/components/admin/AdminBookingsClient";
 
 export default async function AdminBookingsPage() {
-  await requireRole(["ADMIN"]);
+  await requireRole(["ADMIN", "STAFF"]);
 
   const bookings = await prisma.booking
     .findMany({
@@ -46,3 +46,5 @@ export default async function AdminBookingsPage() {
     </div>
   );
 }
+
+

@@ -1,4 +1,4 @@
-generator client {
+﻿generator client {
   provider = "prisma-client-js"
 }
 
@@ -41,6 +41,7 @@ model User {
   bookings      Booking[]
   notifications Notification[]
   statusChanges BookingStatusHistory[]
+  actionTokens  AccountActionToken[]
 
   @@index([role])
   @@index([department])
@@ -128,4 +129,18 @@ model Notification {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+}
+model AccountActionToken {
+  id           String   @id @default(cuid())
+  userId       String
+  purpose      String   // "SETUP_PASSWORD" | "ADMIN_CREDENTIAL_OTP"
+  token        String   @unique
+  newEmail     String?
+  newPassHash  String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
 }

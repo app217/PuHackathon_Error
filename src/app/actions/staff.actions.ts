@@ -1,9 +1,10 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
+import { validateStrongPassword } from "@/lib/password-policy";
 
 export async function createStaffAction(rawInput: {
   fullName: string;
@@ -22,8 +23,10 @@ export async function createStaffAction(rawInput: {
     if (!fullName || !email || !password || !department) {
       return { error: "Full name, email, department, and password are required." };
     }
-    if (password.length < 6) {
-      return { error: "Password must be at least 6 characters long." };
+
+    const pwdError = validateStrongPassword(password);
+    if (pwdError) {
+      return { error: pwdError };
     }
 
     const existing = await prisma.user.findUnique({ where: { email } });

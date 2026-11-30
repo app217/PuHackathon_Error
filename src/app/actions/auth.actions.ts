@@ -3,6 +3,7 @@
 import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
 import { signOut } from "@/lib/auth";
+import { validateStrongPassword } from "@/lib/password-policy";
 
 export interface RegisterPayload {
   fullName: string;
@@ -26,8 +27,9 @@ export async function registerAction(rawInput: RegisterPayload) {
       return { error: "Full name, university email, department, and password are required." };
     }
 
-    if (password.length < 6) {
-      return { error: "Password must be at least 6 characters long." };
+    const pwdError = validateStrongPassword(password);
+    if (pwdError) {
+      return { error: pwdError };
     }
 
     if (!studentId) {

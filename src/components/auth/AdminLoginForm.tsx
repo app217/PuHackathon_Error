@@ -1,16 +1,17 @@
-"use client";
+﻿"use client";
 
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn, signOut } from "next-auth/react";
 import { toast } from "sonner";
-import { ShieldCheck, Lock, Mail, ArrowRight, ArrowLeft } from "lucide-react";
+import { ShieldCheck, Lock, Mail, ArrowRight, ArrowLeft, Eye, EyeOff } from "lucide-react";
 
 export function AdminLoginForm() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [logoMissing, setLogoMissing] = useState(false);
 
@@ -49,7 +50,6 @@ export function AdminLoginForm() {
 
   return (
     <div className="min-h-screen bg-[#071930] text-slate-100 flex flex-col justify-between relative overflow-hidden">
-      {/* Presidency University Navy & Crimson Accents */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(164,22,26,0.24),transparent_45%),radial-gradient(circle_at_bottom_left,rgba(19,49,92,0.45),transparent_55%)]"
@@ -58,7 +58,6 @@ export function AdminLoginForm() {
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-md rounded-2xl bg-white text-slate-900 shadow-2xl border border-slate-200 overflow-hidden">
-          {/* University Header Banner */}
           <div className="bg-[#0B2545] px-6 py-5 text-white border-b-4 border-[#A4161A]">
             <div className="flex items-center gap-3.5">
               <div className="w-14 h-14 rounded-xl bg-white p-1.5 shadow-md ring-1 ring-white/25 flex items-center justify-center shrink-0">
@@ -87,7 +86,6 @@ export function AdminLoginForm() {
             </div>
           </div>
 
-          {/* Login Form */}
           <div className="p-6 sm:p-7">
             <div className="mb-5">
               <h2 className="text-base font-bold text-[#0B2545]">
@@ -132,14 +130,22 @@ export function AdminLoginForm() {
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                   <input
                     id="admin-password"
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     required
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••••••"
-                    className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545] transition"
+                    className="w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545] transition"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 

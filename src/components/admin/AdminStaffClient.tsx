@@ -1,10 +1,12 @@
-"use client";
+﻿"use client";
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { UserPlus, Shield, Ban, CheckCircle2 } from "lucide-react";
+import { UserPlus, Shield, Ban, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { createStaffAction, toggleStaffStatusAction } from "@/app/actions/user.actions";
+import { evaluatePasswordStrength } from "@/lib/password-policy";
+import { PasswordStrengthBar } from "@/components/ui/PasswordStrengthBar";
 
 interface StaffMember {
   id: string;
@@ -22,11 +24,20 @@ export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
   const [email, setEmail] = useState("");
   const [department, setDepartment] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const pwdEval = evaluatePasswordStrength(password);
+
   async function handleCreateStaff(e: React.FormEvent) {
     e.preventDefault();
+
+    if (!pwdEval.isStrong) {
+      toast.error("Please enter a Strong password (8+ chars, uppercase, lowercase, number, special char).");
+      return;
+    }
+
     setSubmitting(true);
 
     const res = await createStaffAction({
@@ -48,6 +59,7 @@ export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
     setEmail("");
     setDepartment("");
     setPassword("");
+    setShowPassword(false);
     router.refresh();
   }
 
@@ -69,7 +81,6 @@ export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Add New Staff Form */}
       <div className="lg:col-span-1 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm h-fit">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="w-9 h-9 rounded-xl bg-[#0B2545] text-white flex items-center justify-center">
@@ -120,15 +131,26 @@ export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Initial Password</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="8+ chars, A-Z, a-z, 0-9, symbol"
+                className="w-full pl-3 pr-10 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B2545]/20 focus:border-[#0B2545]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <PasswordStrengthBar password={password} />
           </div>
 
           <button
@@ -141,7 +163,6 @@ export function AdminStaffClient({ staffList }: { staffList: StaffMember[] }) {
         </form>
       </div>
 
-      {/* Staff List Table */}
       <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2">

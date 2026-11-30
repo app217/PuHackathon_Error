@@ -1,9 +1,12 @@
 ﻿"use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import argon2 from "argon2";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/auth";
+import { auth, requireRole } from "@/lib/auth";
+import { validateStrongPassword } from "@/lib/password-policy";
+import { sendSystemEmail } from "@/lib/mailer";
 
 export async function toggleUserBlockAction(
   userId: string,
@@ -14,14 +17,10 @@ export async function toggleUserBlockAction(
   const targetId = String(userId || "").trim();
   const cleanReason = String(reason || "").trim();
 
-  if (!targetId) {
-    return { error: "User ID is required." };
-  }
+  if (!targetId) return { error: "User ID is required." };
 
   const target = await prisma.user.findUnique({ where: { id: targetId } });
-  if (!target) {
-    return { error: "User not found." };
-  }
+  if (!target) return { error: "User not found." };
   if (target.id === actor.id || target.role === "ADMIN" || target.role === "STAFF") {
     return { error: "Admin and Staff accounts cannot be blocked here." };
   }
@@ -81,7 +80,7 @@ export async function banUserAction(rawInput: {
   }
 
   const blockedUntil =
-    banType === "TEMPORARY" ? new Date(Date.now() + hours * 60 * 60 * 1000) : null;
+    banType === "PERMANENT" ? new Date(Date.now() + hours * 60 * 60 * 1000) : null;
 
   await prisma.user.update({
     where: { id: userId },
@@ -156,23 +155,15 @@ export async function createStaffAction(rawInput: {
   const department = String(rawInput?.department || "").trim();
   const password = String(rawInput?.password || "");
 
-  if (fullName.length < 2) {
-    return { error: "Full name must be at least 2 characters." };
-  }
-  if (!email || !email.includes("@")) {
-    return { error: "Valid university email is required." };
-  }
-  if (!department) {
-    return { error: "Department / Office is required." };
-  }
-  if (password.length < 6) {
-    return { error: "Password must be at least 6 characters." };
-  }
+  if (fullName.length < 2) return { error: "Full name must be at least 2 characters." };
+  if (!email || !email.includes("@")) return { error: "Valid university email is required." };
+  if (!department) return { error: "Department / Office is required." };
+
+  const pwdErr = validateStrongPassword(password);
+  if (pwdErr) return { error: pwdErr };
 
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return { error: "An account with this email already exists." };
-  }
+  if (existing) return { error: "An account with this email already exists." };
 
   const passwordHash = await argon2.hash(password);
 
@@ -198,9 +189,7 @@ export async function toggleStaffStatusAction(staffId: string, blocked: boolean)
   if (id === admin.id) return { error: "Cannot change your own status." };
 
   const target = await prisma.user.findUnique({ where: { id } });
-  if (!target || target.role !== "STAFF") {
-    return { error: "Staff account not found." };
-  }
+  if (!target || target.role !== "STAFF") return { error: "Staff account not found." };
 
   await prisma.user.update({
     where: { id },
@@ -228,23 +217,15 @@ export async function createFacultyAction(rawInput: {
   const department = String(rawInput?.department || "").trim();
   const password = String(rawInput?.password || "");
 
-  if (fullName.length < 2) {
-    return { error: "Full name must be at least 2 characters." };
-  }
-  if (!email || !email.includes("@")) {
-    return { error: "Valid university email is required." };
-  }
-  if (!department) {
-    return { error: "Department is required." };
-  }
-  if (password.length < 6) {
-    return { error: "Password must be at least 6 characters." };
-  }
+  if (fullName.length < 2) return { error: "Full name must be at least 2 characters." };
+  if (!email || !email.includes("@")) return { error: "Valid university email is required." };
+  if (!department) return { error: "Department is required." };
+
+  const pwdErr = validateStrongPassword(password);
+  if (pwdErr) return { error: pwdErr };
 
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return { error: "An account with this email already exists." };
-  }
+  if (existing) return { error: "An account with this email already exists." };
 
   const passwordHash = await argon2.hash(password);
 
@@ -262,4 +243,152 @@ export async function createFacultyAction(rawInput: {
   revalidatePath("/admin/faculty");
   revalidatePath("/admin/dashboard");
   return { success: true };
+}
+
+export async function updateOwnProfileAction(rawInput: {
+  fullName: string;
+  department?: string;
+}) {
+  const session = await auth();
+  const userId = (session?.user as any)?.id;
+  if (!userId) return { error: "Unauthorized. Please sign in again." };
+
+  const fullName = String(rawInput?.fullName || "").trim();
+  const department = String(rawInput?.department || "").trim();
+  if (fullName.length < 2) return { error: "Full name must be at least 2 characters." };
+
+  const updateData: { fullName: string; department?: string } = { fullName };
+  if (department.length > 0) updateData.department = department;
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: updateData,
+  });
+
+  revalidatePath("/user/profile");
+  revalidatePath("/admin/profile");
+  revalidatePath("/user/dashboard");
+  revalidatePath("/admin/dashboard");
+  return { success: true };
+}
+
+export async function changeOwnPasswordAction(rawInput: {
+  currentPassword: string;
+  newPassword: string;
+}) {
+  const session = await auth();
+  const userId = (session?.user as any)?.id;
+  if (!userId) return { error: "Unauthorized. Please sign in again." };
+
+  const currentPassword = String(rawInput?.currentPassword || "");
+  const newPassword = String(rawInput?.newPassword || "");
+
+  if (!currentPassword) return { error: "Please enter your current password." };
+  const pwdErr = validateStrongPassword(newPassword);
+  if (pwdErr) return { error: pwdErr };
+
+  const dbUser = await prisma.user.findUnique({ where: { id: userId } });
+  if (!dbUser || !dbUser.passwordHash) return { error: "Account not found." };
+
+  const valid = await argon2.verify(dbUser.passwordHash, currentPassword);
+  if (!valid) return { error: "Current password is incorrect." };
+
+  const nextHash = await argon2.hash(newPassword);
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: nextHash },
+  });
+
+  revalidatePath("/user/profile");
+  revalidatePath("/admin/profile");
+  return { success: true };
+}
+
+// Email OTP is used ONLY when Primary Admin changes their Login Email (ID)
+export async function requestAdminEmailChangeOtpAction(newEmailRaw: string) {
+  const admin = await requireRole(["ADMIN"]);
+  const dbAdmin = await prisma.user.findUnique({ where: { id: admin.id } });
+  if (!dbAdmin) return { error: "Admin account not found." };
+
+  const newEmail = String(newEmailRaw || "").trim().toLowerCase();
+  if (!newEmail || !newEmail.includes("@")) {
+    return { error: "Please enter a valid new Admin Email (ID)." };
+  }
+  if (newEmail === dbAdmin.email.toLowerCase()) {
+    return { error: "New email is the same as your current Admin Email." };
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email: newEmail } });
+  if (existing && existing.id !== dbAdmin.id) {
+    return { error: "This email is already in use by another account." };
+  }
+
+  const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+  const nonce = crypto.randomBytes(6).toString("hex");
+
+  await prisma.accountActionToken.deleteMany({
+    where: { userId: dbAdmin.id, purpose: "ADMIN_EMAIL_OTP" },
+  });
+
+  await prisma.accountActionToken.create({
+    data: {
+      userId: dbAdmin.id,
+      purpose: "ADMIN_EMAIL_OTP",
+      token: `${otpCode}:${nonce}`,
+      newEmail,
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+    },
+  });
+
+  await sendSystemEmail({
+    to: dbAdmin.email,
+    subject: "Presidency University — Admin Email Change OTP",
+    html: `
+      <div style="font-family:sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
+        <h2 style="color:#0B2545;margin-top:0;">Admin Email Change Verification</h2>
+        <p>Hello <strong>${dbAdmin.fullName}</strong>,</p>
+        <p>Use this 6-digit OTP to change your Primary Admin login email to <strong>${newEmail}</strong>:</p>
+        <div style="font-size:28px;font-weight:bold;letter-spacing:6px;color:#A4161A;background:#f8fafc;padding:14px 20px;border-radius:8px;text-align:center;margin:20px 0;">
+          ${otpCode}
+        </div>
+        <p style="font-size:12px;color:#64748b;">This OTP expires in 15 minutes.</p>
+      </div>
+    `,
+  });
+
+  return { success: true, sentTo: dbAdmin.email };
+}
+
+export async function verifyAdminEmailChangeOtpAction(otpRaw: string) {
+  const admin = await requireRole(["ADMIN"]);
+  const code = String(otpRaw || "").trim();
+  if (!code) return { error: "Please enter the 6-digit OTP sent to your email." };
+
+  const records = await prisma.accountActionToken.findMany({
+    where: {
+      userId: admin.id,
+      purpose: "ADMIN_EMAIL_OTP",
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const matched = records.find((r) => r.token.startsWith(`${code}:`));
+  if (!matched || !matched.newEmail || matched.expiresAt < new Date()) {
+    return { error: "Invalid or expired OTP code." };
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: admin.id },
+      data: { email: matched.newEmail },
+    }),
+    prisma.accountActionToken.deleteMany({
+      where: { userId: admin.id, purpose: "ADMIN_EMAIL_OTP" },
+    }),
+  ]);
+
+  revalidatePath("/admin/profile");
+  revalidatePath("/admin/dashboard");
+  return { success: true, newEmail: matched.newEmail };
 }

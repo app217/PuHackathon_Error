@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { registerAction } from "@/app/actions/auth.actions";
-import { University, User, Mail, Lock, Building2, IdCard, ArrowRight } from "lucide-react";
+import { evaluatePasswordStrength } from "@/lib/password-policy";
+import { PasswordStrengthBar } from "@/components/ui/PasswordStrengthBar";
+import { University, User, Mail, Lock, Building2, IdCard, ArrowRight, Eye, EyeOff } from "lucide-react";
 
 export function RegisterForm() {
   const router = useRouter();
@@ -15,11 +17,20 @@ export function RegisterForm() {
   const [department, setDepartment] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
+  const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [logoMissing, setLogoMissing] = useState(false);
 
+  const pwdEval = evaluatePasswordStrength(password);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
+    if (!pwdEval.isStrong) {
+      toast.error("Please choose a Strong password (8+ chars, uppercase, lowercase, number, special char).");
+      return;
+    }
 
     if (password !== confirmPassword) {
       toast.error("Passwords do not match.");
@@ -174,15 +185,24 @@ export function RegisterForm() {
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     id="password"
-                    type="password"
+                    type={showPwd ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                    placeholder="8+ chars, A-Z, a-z, 0-9, symbol"
+                    className="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((prev) => !prev)}
+                    aria-label={showPwd ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
+                <PasswordStrengthBar password={password} />
               </div>
 
               <div>
@@ -193,14 +213,22 @@ export function RegisterForm() {
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     id="confirmPassword"
-                    type="password"
+                    type={showConfirmPwd ? "text" : "password"}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter password"
-                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
+                    className="w-full pl-9 pr-10 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#A4161A]/20 focus:border-[#A4161A]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPwd((prev) => !prev)}
+                    aria-label={showConfirmPwd ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 

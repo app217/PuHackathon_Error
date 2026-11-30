@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { RoomsExplorer } from "@/components/rooms/RoomsExplorer";
 
 export default async function UserRoomsPage() {
-  await requireRole(["STUDENT", "FACULTY"]);
+  const user = await requireRole(["STUDENT", "FACULTY"]);
 
   const rooms = await prisma.room.findMany({
     where: { isArchived: false },
@@ -25,7 +25,7 @@ export default async function UserRoomsPage() {
           Select date and time slot to inspect real-time room status colors and join booking queues
         </p>
       </div>
-      <RoomsExplorer rooms={rooms} />
+      <RoomsExplorer rooms={rooms} currentUserId={user.id} />
     </div>
   );
 }

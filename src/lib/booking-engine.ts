@@ -117,10 +117,10 @@ export function computeQueueDetails(
         b.endTime
       );
     })
-    .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt));
+    .sort((a, b) => toMs(a.createdAt) - toMs(b.createdAt) || String(a.id).localeCompare(String(b.id)));
 
   const index = queuePeers.findIndex((b) => b.id === targetBooking.id);
-  const serialNumber = index >= 0 ? index + 1 : 1;
+  const serialNumber = index >= 0 ? index + 1 : queuePeers.length + 1;
 
   return {
     serialNumber,
@@ -128,3 +128,5 @@ export function computeQueueDetails(
     totalInQueue: Math.max(1, queuePeers.length),
   };
 }
+
+export const isOverlapping = isTimeOverlap;

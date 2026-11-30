@@ -14,10 +14,12 @@ export interface SessionUser {
   role: AppRole;
   department: string;
   studentId: string | null;
+  isBlocked: boolean;
 }
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  identifier: z.string().trim().min(1).optional(),
+  email: z.string().trim().min(1).optional(),
   password: z.string().min(1),
 });
 
@@ -29,16 +31,30 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     Credentials({
       credentials: {
-        email: { label: "Email", type: "email" },
+        identifier: { label: "Student ID or University Email", type: "text" },
+        email: { label: "Email", type: "text" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
-        const email = parsed.data.email.trim().toLowerCase();
-        const user = await prisma.user.findUnique({ where: { email } });
+        const rawId = (parsed.data.identifier ?? parsed.data.email ?? "").trim();
+        if (!rawId) return null;
+
+        const normalizedEmail = rawId.toLowerCase();
+
+        const user = await prisma.user.findFirst({
+          where: {
+            OR: [
+              { email: normalizedEmail },
+              { studentId: rawId },
+            ],
+          },
+        });
+
         if (!user || !user.passwordHash) return null;
+        if (user.isBlocked) return null;
 
         const isValid = await argon2.verify(user.passwordHash, parsed.data.password);
         if (!isValid) return null;
@@ -50,6 +66,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           role: user.role,
           department: user.department,
           studentId: user.studentId,
+          isBlocked: user.isBlocked,
         };
       },
     }),
@@ -61,7 +78,26 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.role = (user as any).role;
         token.department = (user as any).department;
         token.studentId = (user as any).studentId;
+        token.isBlocked = Boolean((user as any).isBlocked);
       }
+
+      if (token?.id) {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: String(token.id) },
+          select: { isBlocked: true, role: true, department: true, studentId: true, email: true, fullName: true },
+        });
+        if (!dbUser || dbUser.isBlocked) {
+          token.isBlocked = true;
+        } else {
+          token.isBlocked = false;
+          token.role = dbUser.role;
+          token.department = dbUser.department;
+          token.studentId = dbUser.studentId;
+          token.email = dbUser.email;
+          token.name = dbUser.fullName;
+        }
+      }
+
       return token;
     },
     async session({ session, token }) {
@@ -70,6 +106,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         (session.user as any).role = token.role;
         (session.user as any).department = token.department;
         (session.user as any).studentId = token.studentId;
+        (session.user as any).isBlocked = Boolean(token.isBlocked);
       }
       return session;
     },
@@ -81,6 +118,10 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   const u = session?.user as any;
   if (!u?.id) return null;
 
+  if (u.isBlocked) {
+    redirect("/login?blocked=1");
+  }
+
   return {
     id: String(u.id),
     email: String(u.email || ""),
@@ -88,6 +129,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     role: (u.role as AppRole) || "STUDENT",
     department: String(u.department || ""),
     studentId: u.studentId ? String(u.studentId) : null,
+    isBlocked: Boolean(u.isBlocked),
   };
 }
 

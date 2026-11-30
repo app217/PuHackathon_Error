@@ -33,6 +33,26 @@ export async function createBookingAction(rawInput: unknown) {
       if (!room || room.isArchived) {
         return { error: "Selected room is unavailable." };
       }
+      // Prevent same user from submitting duplicate PENDING/APPROVED request for overlapping slot in same room
+      const existingUserBooking = await tx.booking.findFirst({
+        where: {
+          userId: user.id,
+          roomId,
+          bookingDate: dateOnly,
+          status: { in: ["PENDING", "APPROVED"] },
+          startTime: { lt: endDt },
+          endTime: { gt: startDt },
+        },
+      });
+
+      if (existingUserBooking) {
+        return {
+          error:
+            existingUserBooking.status === "APPROVED"
+              ? "You already have an approved booking for this room and time slot."
+              : "You already have a pending request for this room and time slot. You can request again only if it is rejected.",
+        };
+      }
 
       // Check if an APPROVED booking already locks this slot
       const conflictingApproved = await tx.booking.findFirst({

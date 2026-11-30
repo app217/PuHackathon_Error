@@ -28,6 +28,8 @@ model User {
   email         String   @unique
   passwordHash  String
   role          Role     @default(STUDENT)
+  isBlocked     Boolean  @default(false)
+  blockedReason String?
   emailVerified DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

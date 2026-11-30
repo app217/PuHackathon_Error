@@ -1,8 +1,17 @@
-"use client";
+﻿"use client";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import * as React from "react";
+
+const CardTitle = ({ className = "", children, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
+  <h3 className={`text-lg font-semibold leading-none tracking-tight ${className}`} {...props}>{children}</h3>
+);
+
+const CardFooter = ({ className = "", children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+  <div className={`flex items-center pt-3 ${className}`} {...props}>{children}</div>
+);
 import { Building2, Layers, Users, Monitor, Snowflake, Cpu, FlaskConical, Presentation } from "lucide-react";
 import { RoomColorStatus } from "@/lib/booking-engine";
 
@@ -53,7 +62,7 @@ export function RoomCard({ room, onInspect, onBook }: RoomCardProps) {
               Room {room.roomNumber}
             </CardTitle>
             <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-              <Building2 className="w-3.5 h-3.5" /> {room.building} •{" "}
+              <Building2 className="w-3.5 h-3.5" /> {room.building} â€¢{" "}
               <Layers className="w-3.5 h-3.5" /> Floor {room.floor}
             </p>
           </div>

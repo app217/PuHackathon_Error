@@ -210,3 +210,16 @@ export async function logoutAction() {
   const { redirect } = await import("next/navigation");
   redirect("/admin/login");
 }
+
+export async function loginAction(
+  emailOrInput: any,
+  _password?: string
+): Promise<{ error?: string; role?: string; success?: boolean }> {
+  try {
+    void emailOrInput;
+    void _password;
+    return { error: "Please sign in using the login form." };
+  } catch (err: any) {
+    return { error: err?.message || "Login failed." };
+  }
+}

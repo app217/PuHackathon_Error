@@ -18,8 +18,8 @@ export default async function AdminRoomsPage() {
     prisma.user
       .findMany({
         where: { role: "FACULTY" },
-        select: { id: true, name: true, email: true },
-        orderBy: { name: "asc" },
+        select: { id: true, fullName: true, email: true, department: true },
+        orderBy: { fullName: "asc" },
       })
       .catch(() => []),
     prisma.booking
@@ -56,7 +56,7 @@ export default async function AdminRoomsPage() {
 
       <AdminRoomsClient
         rooms={rooms}
-        facultyList={facultyUsers}
+        facultyList={(facultyUsers || []).map((u: any) => ({ ...u, name: u.name || u.fullName || u.email || "Faculty" }))}
         savedSemesters={Array.from(semesterSet)}
         canManageRooms={canManageRooms}
       />

@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { markAllNotificationsReadAction } from "@/actions/notification.actions";
 
@@ -19,7 +19,7 @@ export default async function UserNotificationsPage() {
             Booking approvals, rejections, cancellations, and queue updates
           </p>
         </div>
-        <form action={markAllNotificationsReadAction}>
+        <form action={async () => { "use server"; await markAllNotificationsReadAction(); }}>
           <button
             type="submit"
             className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"

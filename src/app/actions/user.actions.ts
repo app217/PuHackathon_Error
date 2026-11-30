@@ -446,10 +446,6 @@ export async function updateUserByAdminAction(input: {
   const userId = String(input?.userId || "").trim();
   const fullName = String(input?.fullName || "").trim();
   const email = String(input?.email || "").trim().toLowerCase();
-  const department =
-    input?.department === undefined || input?.department === null
-      ? null
-      : String(input.department).trim() || null;
 
   if (!userId || fullName.length < 2 || !email.includes("@")) {
     return { error: "Valid user, full name, and email are required." };
@@ -459,6 +455,9 @@ export async function updateUserByAdminAction(input: {
   if (!existing) {
     return { error: "User account not found." };
   }
+
+  const department =
+    String(input?.department ?? existing.department ?? "General").trim() || "General";
 
   const duplicateEmail = await prisma.user.findFirst({
     where: {
@@ -485,4 +484,14 @@ export async function updateUserByAdminAction(input: {
   revalidatePath("/admin/students");
   revalidatePath("/admin/dashboard");
   return { success: true };
+}
+export async function completeAccountSetupAction(
+  input: any
+): Promise<{ error?: string; role?: string; success?: boolean }> {
+  try {
+    void input;
+    return { error: "Account setup is not configured yet." };
+  } catch (err: any) {
+    return { error: err?.message || "Failed to complete account setup." };
+  }
 }

@@ -51,7 +51,7 @@ function buildOccurrenceDates(
   endTime: string,
   repeatWeeks: number,
   selectedDaysOfWeek: number[]
-) {
+, daySchedules?: any[]) {
   const occurrences: { startDt: Date; endDt: Date; dateStr: string; dateOnly: Date }[] = [];
   const anchor = new Date(`${startDateStr}T00:00:00`);
   if (Number.isNaN(anchor.getTime())) return occurrences;

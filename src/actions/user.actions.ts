@@ -1,4 +1,5 @@
-﻿export * from "@/app/actions/user.actions";
+﻿import { prisma } from "@/lib/prisma";
+export * from "@/app/actions/user.actions";
 
 
 export async function deleteUserByAdminAction(targetUserId: string) {
@@ -39,5 +40,15 @@ export async function deleteUserByAdminAction(targetUserId: string) {
     return { success: true };
   } catch (err: any) {
     return { error: err?.message || "Failed to remove user." };
+  }
+}
+export async function completeAccountSetupAction(
+  input: any
+): Promise<{ error?: string; role?: string; success?: boolean }> {
+  try {
+    void input;
+    return { error: "Account setup is not configured yet." };
+  } catch (err: any) {
+    return { error: err?.message || "Failed to complete account setup." };
   }
 }

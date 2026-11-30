@@ -141,11 +141,11 @@ export async function createRoomAction(rawInput: RoomPayload) {
     if (requestedFacultyId) {
       const fac = await prisma.user.findUnique({
         where: { id: requestedFacultyId },
-        select: { id: true, name: true },
+        select: { id: true, fullName: true },
       });
       if (fac) {
         assignedUserId = fac.id;
-        facultyLabel = facultyLabel || fac.name;
+        facultyLabel = facultyLabel || fac.fullName;
       }
     }
 
@@ -256,7 +256,7 @@ export async function updateRoomAction(roomId: string, rawInput: RoomPayload) {
     }
 
     const room = await prisma.$transaction(async (tx) => {
-      await tx.roomFeature.deleteMany({ where: { roomId: id } }, { maxWait: 10000, timeout: 25000 });
+      await tx.roomFeature.deleteMany({ where: { roomId: id } });
       return tx.room.update({
         where: { id },
         data: {

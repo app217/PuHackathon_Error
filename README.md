@@ -34,7 +34,8 @@ A full-stack role-based room and class booking web application built with **Next
 
 ## Live Demo & Test Credentials
 
-- **Application URL:** https://pu-hackathon-error-3435.vercel.app/admin/login
+- **Application URL:** https://pu-hackathon-error-3435.vercel.app
+- **Admin Login URL:** https://pu-hackathon-error-3435.vercel.app/admin/login
 
 ### User / Faculty Demo Account
 - **Email:** `251045038@student.presidency.edu.bd`
@@ -48,7 +49,58 @@ A full-stack role-based room and class booking web application built with **Next
 
 ## How to Clone and Run from GitHub
 
+### Prerequisites
+
+- Node.js 18+ and npm
+- A PostgreSQL database (a free [Neon](https://neon.tech) database works)
+- A Gmail account with an [App Password](https://myaccount.google.com/apppasswords) (for Email OTP)
+
+### Steps
+
 1. **Clone the repository and enter the project folder:**
    ```bash
-   git clone <YOUR_GITHUB_REPOSITORY_URL>
-   cd <YOUR_PROJECT_FOLDER_NAME>
+   git clone https://github.com/app217/PuHackathon_Error.git
+   cd PuHackathon_Error
+   ```
+
+2. **Install dependencies:**
+   ```bash
+   npm install
+   ```
+
+3. **Configure environment variables:**
+
+   Create a `.env` file in the project root (you can copy `.env.example`) and fill in your own values:
+   ```bash
+   cp .env.example .env
+   ```
+   ```env
+   DATABASE_URL="postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require"
+   AUTH_SECRET="generate-with-openssl-rand-base64-32"
+   AUTH_TRUST_HOST=true
+
+   # Gmail SMTP Configuration
+   SMTP_HOST="smtp.gmail.com"
+   SMTP_PORT="465"
+   SMTP_USER="your-email@gmail.com"
+   SMTP_PASS="your-gmail-app-password"
+   SMTP_FROM="Presidency University Room System <your-email@gmail.com>"
+   NEXT_PUBLIC_APP_URL="http://localhost:3000"
+   ```
+
+4. **Set up the database (Prisma):**
+   ```bash
+   npx prisma generate
+   npx prisma db push
+   npx prisma db seed
+   ```
+
+5. **Build and start the app:**
+   ```bash
+   npm run build
+   npm start
+   ```
+
+6. **Open the app:** http://localhost:3000
+
+> **Note:** Never commit your real `.env` file. Make sure `.env` is listed in `.gitignore`.
